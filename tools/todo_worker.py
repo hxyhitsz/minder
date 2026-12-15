@@ -112,12 +112,11 @@ def llm_summarize(task_text, material, api_key, base_url, model):
         "你是用户的私人学习管家（Minder）。用户建了一条待办，需要你把资料浓缩成手机看板上可直接精读的导读（用户不会在手机上通读整篇 PDF）。\n"
         f"待办内容：{task_text}\n"
         f"已抓取材料：{json.dumps(material, ensure_ascii=False)}\n\n"
-        "请输出严格 JSON（不要 Markdown 代码块），字段如下：\n"
-        '{"summary": "按以下三段组织（可用 $...$ 或 $$...$$ 写 LaTeX 公式）：\\n'
-        '### 1. 核心抽象与作者 Insight\\n（旧范式卡在哪、作者看穿了什么、关键设计取舍）\\n\\n'
-        '### 2. 关键公式与结构要点\\n（写出核心公式并逐符号解释，概括关键架构/实验结论）\\n\\n'
-        '### 3. 精读追问\\n（3个直击本质的思考题）", '
-        '"subtasks": ["子任务1", "子任务2", "子任务3"]}'
+        "请直接输出 Markdown（可用 $...$ 或 $$...$$ 写 LaTeX 公式），严格包含以下三部分：\n"
+        "### 1. 核心抽象与作者 Insight\n（旧范式卡在哪、作者看穿了什么、关键设计取舍）\n\n"
+        "### 2. 关键公式与结构要点\n（写出核心公式并逐符号解释，概括关键架构/实验结论）\n\n"
+        "### 3. 精读追问\n（3个直击本质的思考题）\n\n"
+        "最后另起一行输出 `---SUBTASKS---`，下面每行一条简短可执行的子任务（共 3 条，不要编号）。"
     )
     body = json.dumps({
         "model": model,
@@ -136,8 +135,13 @@ def llm_summarize(task_text, material, api_key, base_url, model):
     with urllib.request.urlopen(req, timeout=60) as r:
         resp = json.loads(r.read().decode("utf-8"))
     content = resp["choices"][0]["message"]["content"].strip()
-    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content)
-    return json.loads(content)
+    if "---SUBTASKS---" in content:
+        summary_part, sub_part = content.split("---SUBTASKS---", 1)
+        subtasks = [re.sub(r"^[-*\d.)、\s]+", "", ln).strip()
+                    for ln in sub_part.splitlines() if ln.strip()]
+    else:
+        summary_part, subtasks = content, []
+    return {"summary": summary_part.strip(), "subtasks": subtasks[:5]}
 
 
 def merge_into_todos_doc(client, todo_uid, todo_text, new_items, subtasks):
@@ -170,7 +174,10 @@ def merge_into_todos_doc(client, todo_uid, todo_text, new_items, subtasks):
 
     if target is not None:
         existing = target.get("items") or []
-        target["items"] = existing + new_items
+        by_key = {(it.get("kind", ""), it.get("title", ""), it.get("url", "")): it for it in existing}
+        for ni in new_items:
+            by_key[(ni.get("kind", ""), ni.get("title", ""), ni.get("url", ""))] = ni
+        target["items"] = list(by_key.values())
         target["updated"] = now_ms
 
     for sub in subtasks:
