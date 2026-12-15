@@ -131,6 +131,14 @@ public class UiSheet {
         });
     }
 
+    public int getScrollY() {
+        return scroller.getScrollY();
+    }
+
+    public void scrollToY(final int y) {
+        scroller.post(() -> scroller.scrollTo(0, Math.max(0, y)));
+    }
+
     /** 整页模式：方角、去拖拽条、同页面底色、占满全屏、点内容不收起。 */
     public void fullscreen() {
         fullscreen(0xFF0E1116);

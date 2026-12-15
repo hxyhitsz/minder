@@ -945,10 +945,10 @@ public class HomeActivity extends Activity {
         return dynamicStackView;
     }
 
-    /** 把上半屏的板子装满：题板 6 块 + 子任务板，总数不超过 12 块。 */
+    /** 把上半屏的板子装满：LeetCode 1 块 + LLM 3 块 + 待办看板，总数不超过 12 块。 */
     private void fillDynamicBoards(BoardStack stack) {
         railBoards.clear();
-        addTrackBoards(stack, "leetcode", 3);
+        addTrackBoards(stack, "leetcode", 1);
         addTrackBoards(stack, "llm", 3);
         addTodoBoards(stack, 12);
         stack.finish();
@@ -1251,7 +1251,12 @@ public class HomeActivity extends Activity {
         tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tv.setHighlightColor(0x00000000);
         sheet.body.addView(tv, Ui.matchWrap());
+        final String scrollKey = "guide_scroll_" + item.todoId;
+        int savedY = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getInt(scrollKey, 0);
+        sheet.dialog.setOnDismissListener(d -> getSharedPreferences("audio_agent_options", MODE_PRIVATE)
+                .edit().putInt(scrollKey, sheet.getScrollY()).apply());
         sheet.show();
+        if (savedY > 0) sheet.scrollToY(savedY);
     }
 
     private void openTodoItem(AgentDb.TodoItem item) {
