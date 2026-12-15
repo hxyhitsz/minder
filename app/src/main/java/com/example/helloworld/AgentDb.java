@@ -1747,6 +1747,10 @@ public class AgentDb extends SQLiteOpenHelper {
         return arr;
     }
 
+    public String todoUid(long id) {
+        return uidOf(id);
+    }
+
     private String uidOf(long id) {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT uid FROM todos WHERE _id=?",
                 new String[]{String.valueOf(id)})) {
@@ -1834,9 +1838,66 @@ public class AgentDb extends SQLiteOpenHelper {
                 v.put("parent_id", parent);
                 getWritableDatabase().update("todos", v, "_id=?", new String[]{String.valueOf(child)});
             }
+            // 第三遍：同步电脑/Orca 端准备好的材料（todo_items）
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject o = items.optJSONObject(i);
+                if (o == null) continue;
+                org.json.JSONArray remoteItems = o.optJSONArray("items");
+                if (remoteItems == null || remoteItems.length() == 0) continue;
+                Long todoId = byUid.get(o.optString("uid", ""));
+                if (todoId == null) continue;
+                for (int j = 0; j < remoteItems.length(); j++) {
+                    org.json.JSONObject it = remoteItems.optJSONObject(j);
+                    if (it == null) continue;
+                    String kind = it.optString("kind", "note");
+                    String title = it.optString("title", "");
+                    String url = it.optString("url", "");
+                    String body = it.optString("body", "");
+                    long created = it.optLong("created", 0);
+                    if (upsertRemoteTodoItem(todoId, kind, title, url, body, created)) {
+                        changed++;
+                    }
+                }
+            }
         } catch (Exception ignored) {
         }
         return changed;
+    }
+
+    private boolean upsertRemoteTodoItem(long todoId, String kind, String title, String url,
+                                         String body, long created) {
+        try {
+            SQLiteDatabase db = getWritableDatabase();
+            try (Cursor c = db.rawQuery(
+                    "SELECT _id, IFNULL(body,'') FROM todo_items "
+                            + "WHERE todo_id=? AND IFNULL(kind,'')=? AND IFNULL(title,'')=? "
+                            + "AND IFNULL(url,'')=? AND IFNULL(deleted,0)=0 LIMIT 1",
+                    new String[]{String.valueOf(todoId), kind, title, url})) {
+                if (c.moveToNext()) {
+                    long existingId = c.getLong(0);
+                    String oldBody = c.getString(1);
+                    if (!oldBody.equals(body)) {
+                        ContentValues uv = new ContentValues();
+                        uv.put("body", body);
+                        db.update("todo_items", uv, "_id=?", new String[]{String.valueOf(existingId)});
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            ContentValues v = new ContentValues();
+            v.put("todo_id", todoId);
+            v.put("kind", kind);
+            v.put("title", title);
+            v.put("url", url);
+            v.put("body", body);
+            v.put("path", "");
+            v.put("mime", "");
+            v.put("created", created > 0 ? created : System.currentTimeMillis());
+            return db.insert("todo_items", null, v) > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /** 清掉连续重复的消息（历史遗留）。 */

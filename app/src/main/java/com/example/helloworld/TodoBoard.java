@@ -37,6 +37,8 @@ public final class TodoBoard {
         void onOpenItem(AgentDb.TodoItem item);
 
         void onDeleteItem(AgentDb.TodoItem item);
+
+        void onPrepareRemote(AgentDb.TodoRow row);
     }
 
     private TodoBoard() {
@@ -153,6 +155,7 @@ public final class TodoBoard {
         chips.addView(chip(c, "＋ 链接", Ui.ACCENT, v -> tap.onAddLink(r.id)));
         chips.addView(chip(c, "＋ 想法", Ui.SYN_STR, v -> tap.onAddNote(r.id)));
         chips.addView(chip(c, "＋ 文件", Ui.AMBER, v -> tap.onAddFile(r.id)));
+        chips.addView(chip(c, "✦ 准备", Ui.ACCENT, v -> tap.onPrepareRemote(r)));
         card.addView(chips, Ui.matchWrap());
         return card;
     }

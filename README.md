@@ -1,7 +1,7 @@
-# AudioAgent — Personal Audio & AI Workbench
+# Minder — Personal Butler & Knowledge Workbench
 
-> **说一句 → 自动转写、结构化归档、拆解待办，并与本地/云端 Agent 协同推进。**
-> 一套以 Android 客户端为核心输入终端、配合轻量级 Python 中转服务与 ESP32-S3 BLE 无线麦克风固件的个人效率与知识工作台。
+> **你的私人管家：随手记下想法与 To Do → 电脑端 / Orca 自动准备资料与总结 → 手机看板即时查看与推进。**
+> 一套以 Android 客户端为核心输入终端、配合轻量级 Python 中转服务与 ESP32-S3 BLE 无线麦克风固件的个人管家工作台。
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20(minSdk%2024%20%7C%20targetSdk%2036)-3DDC84?logo=android&logoColor=white)](app/build.gradle)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -40,7 +40,7 @@
 - **语音结构化（`Extractor`）**：语音转写后自动抽取为笔记摘要、饮食/运动账本（`ledger`）、主/子待办树（`todos`）或 `@agent` 派活指令。
 - **动态 HTML 看板（`ViewGenerator`）**：用自然语言在对话中生成本地 HTML + Chart.js 看板，通过 `DataBridge` 直接读取手机 SQLite 数据。
 - **苏格拉底式题库看板（`ProblemBoard`）**：内置算法与 LLM 面试题库（`assets/problems.json`），支持子知识点掌握度追踪、KaTeX 公式渲染与多轮引导对话。
-- **多平台收藏与知识库联动**：支持网页/公众号/B 站/抖音/小红书链接采集，经中转站交给服务端或桌面端提取正文并归档。
+- **手机 To Do ↔ 电脑端 / Orca 协同（`TodoBoard` + `tools/todo_worker.py`）**：手机看板点击「`✦ 准备`」派给电脑端，自动下载论文 PDF / 抓取网页、生成结构化导读与子任务，回流到手机 `todo_items` 看板直接阅读。
 - **零重型依赖的 Android 工程**：以原生 Java View 为主（轻量引入 Jetpack Compose 用于看板栈），`minSdk 24 / targetSdk 36`。
 
 ---
@@ -52,7 +52,7 @@
 │ AudioService     前台服务 + MediaSession（耳机按键监听）   │
 │ PcmSource        手机麦 / 蓝牙 SCO / BLE 无线麦统一抽象    │
 │ TranscriptQueue  异步转录队列 + Extractor 结构化抽取       │
-│ HomeActivity     今天 / DSH / 收藏 / 录音 四大工作区       │
+│ HomeActivity     今天 / Agent / 收藏 / 录音 四大工作区     │
 │ ChatActivity     看板生成 / 笔记追问 / 苏格拉底刷题对话     │
 │ AgentDb          SQLite (notes / todos / ledger / problems) │
 └──────────────────────────┬───────────────────────────────┘
@@ -63,8 +63,8 @@
 └──────────────────────────▲───────────────────────────────┘
                            │ 拉取 / 回写
 ┌──────────────────────────┴───────────────────────────────┐
-│ 桌面端 / 工作站（可选）                                    │
-│ 本地知识库归档 · 定时汇总 · DSH / Agent 执行引擎           │
+│ 桌面端 / Orca 工作站（tools/todo_worker.py）               │
+│ 认领 prepare_todo 任务 · 下载论文与摘要 · 回写待办看板材料  │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -77,8 +77,8 @@
 环境要求：JDK 17+（推荐直接使用 Android Studio 自带 JBR）、Android SDK（API 36）。
 
 ```bash
-git clone https://github.com/hxyhitsz/audio-agent.git
-cd audio-agent
+git clone https://github.com/hxyhitsz/minder.git
+cd minder
 
 # 1) 配置本地 Android SDK 路径
 cp local.properties.example local.properties

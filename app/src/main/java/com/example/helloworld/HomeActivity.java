@@ -44,11 +44,11 @@ import java.util.List;
  * - 底部一条输入框：打字或说话都从这里进（文字 → ChatActivity 生成看板）。
  */
 public class HomeActivity extends Activity {
-    private static final int TAB_TODAY = 0, TAB_AGENT = 1, TAB_DSH = 2, TAB_VIEWS = 3, TAB_REC = 4;
+    private static final int TAB_TODAY = 0, TAB_AGENT = 1, TAB_VIEWS = 2, TAB_REC = 3;
     private static final int REQ_PERMISSIONS = 101;
     private static final int REQ_EXPORT = 303;
 
-    private final TextView[] tabViews = new TextView[5];
+    private final TextView[] tabViews = new TextView[4];
     private LinearLayout content;
     private LinearLayout composer;
     private Composer homeComposer;
@@ -57,9 +57,6 @@ public class HomeActivity extends Activity {
     private Runnable taskRefresh = () -> {};
     private boolean superShowAll;
     private LinearLayout agentPanel;
-    private android.webkit.WebView dshWeb;
-    private android.webkit.ValueCallback<android.net.Uri[]> dshFileCallback;
-    private static final int REQ_DSH_FILE = 4001;
     private static final int REQ_TODO_FILE = 5001;
     private long pendingTodoId;
     private int pendingDynPage = -1;
@@ -513,11 +510,6 @@ public class HomeActivity extends Activity {
             return;
         }
 
-        if (intent.hasExtra("dsh")) {
-            switchTab(TAB_DSH);
-            return;
-        }
-
         String textNote = intent.getStringExtra("text");
         if (textNote != null && !textNote.isEmpty()) {
             new Thread(() -> TextNote.save(this, textNote, (id, out, err) ->
@@ -693,7 +685,7 @@ public class HomeActivity extends Activity {
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 10));
-        String[] names = {"今天", "Agent", "DSH", "收藏", "录音"};
+        String[] names = {"今天", "Agent", "收藏", "录音"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView t = Ui.tab(this, names[i], i == tab);
@@ -829,7 +821,7 @@ public class HomeActivity extends Activity {
             savedScroll = 0;
         }
         tab = t;
-        String[] names = {"今天", "Agent", "DSH", "收藏", "录音"};
+        String[] names = {"今天", "Agent", "收藏", "录音"};
         for (int i = 0; i < tabViews.length; i++) {
             Tab(tabViews[i], names[i], i == t);
         }
@@ -844,9 +836,6 @@ public class HomeActivity extends Activity {
         content.removeAllViews();
         View page;
         switch (t) {
-            case TAB_DSH:
-                page = dshPage();
-                break;
             case TAB_AGENT:
                 page = buildAgentPage();
                 break;
@@ -877,7 +866,7 @@ public class HomeActivity extends Activity {
         v.setBackground(on ? Ui.round(this, 999, 0xFF1D222B) : null);
     }
 
-    /** 统一设置根布局内边距：状态栏/手势条安全区始终保留，DSH tab 时去掉左右留白。 */
+    /** 统一设置根布局内边距：状态栏/手势条安全区始终保留。 */
     private void applyRootPadding() {
         if (rootView == null) return;
         int top = insetTop;
@@ -886,8 +875,7 @@ public class HomeActivity extends Activity {
             if (wi != null) top = wi.getInsets(android.view.WindowInsets.Type.systemBars()).top;
         }
         if (top <= 0) top = statusBarHeight();
-        boolean dsh = tab == TAB_DSH;
-        int side = dsh ? 0 : Ui.dp(this, 20);
+        int side = Ui.dp(this, 20);
         rootView.setPadding(side, top, side, insetBottom);
     }
 
@@ -1137,6 +1125,39 @@ public class HomeActivity extends Activity {
                         AgentDb.get(HomeActivity.this).deleteTodoItem(item.id);
                         rebuildDynamicStack();
                     });
+        }
+
+        @Override
+        public void onPrepareRemote(final AgentDb.TodoRow row) {
+            if (!TaskHub.configured(HomeActivity.this)) {
+                Notify.show(HomeActivity.this, "先在设置里配置中转站地址和 Token");
+                return;
+            }
+            Notify.show(HomeActivity.this, "已派给电脑端准备材料…");
+            new Thread(() -> {
+                try {
+                    AgentDb db = AgentDb.get(HomeActivity.this);
+                    String uid = db.todoUid(row.id);
+                    org.json.JSONArray links = new org.json.JSONArray();
+                    for (AgentDb.TodoItem it : db.todoItems(row.id)) {
+                        if ("link".equals(it.kind) && it.url != null && !it.url.isEmpty()) {
+                            links.put(it.url);
+                        }
+                    }
+                    org.json.JSONObject meta = new org.json.JSONObject()
+                            .put("action", "prepare_todo")
+                            .put("todo_id", row.id)
+                            .put("todo_uid", uid == null ? "" : uid)
+                            .put("project", row.project == null ? "" : row.project)
+                            .put("due", row.due == null ? "" : row.due)
+                            .put("links", links);
+                    int taskId = TaskHub.pushTask(HomeActivity.this, row.text, "minder", meta);
+                    runOnUiThread(() -> Notify.show(HomeActivity.this,
+                            "已派给电脑端 #" + taskId + "，整理完会自动同步到看板"));
+                } catch (Exception e) {
+                    runOnUiThread(() -> Notify.show(HomeActivity.this, "派活失败：" + e.getMessage()));
+                }
+            }, "todo-prepare").start();
         }
     };
 
@@ -4467,76 +4488,6 @@ public class HomeActivity extends Activity {
         return box;
     }
 
-    // ---------------- 看板 tab ----------------
-
-    /** DSH 内嵌页：同一个 WebView 反复复用，切换 tab 不丢历史。 */
-    private View dshPage() {
-        if (dshWeb == null) {
-            dshWeb = new android.webkit.WebView(this);
-            android.webkit.WebSettings st = dshWeb.getSettings();
-            st.setJavaScriptEnabled(true);
-            st.setDomStorageEnabled(true);
-            st.setDatabaseEnabled(true);
-            st.setUseWideViewPort(true);
-            st.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            final String user = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getString("dsh_user", "");
-            final String pass = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getString("dsh_pass", "");
-            // 让网页的「传文件」能打开手机的文件选择器（选择手机上的文件上传给 Mac）
-            dshWeb.setWebChromeClient(new android.webkit.WebChromeClient() {
-                @Override
-                public boolean onShowFileChooser(android.webkit.WebView webView,
-                                                 android.webkit.ValueCallback<android.net.Uri[]> callback,
-                                                 android.webkit.WebChromeClient.FileChooserParams params) {
-                    dshFileCallback = callback;
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("*/*");
-                    if (params != null && params.getMode() == android.webkit.WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    }
-                    try {
-                        startActivityForResult(Intent.createChooser(i, "选择要上传的文件"), REQ_DSH_FILE);
-                        return true;
-                    } catch (Exception e) {
-                        Notify.show(HomeActivity.this, "打不开文件选择器：" + e.getMessage());
-                        return false;
-                    }
-                }
-            });
-            dshWeb.setWebViewClient(new android.webkit.WebViewClient() {
-                @Override
-                public void onReceivedHttpAuthRequest(android.webkit.WebView v,
-                                                      android.webkit.HttpAuthHandler h,
-                                                      String host, String realm) {
-                    if (user != null && !user.isEmpty()) h.proceed(user, pass);
-                    else h.cancel();
-                }
-
-                @Override
-                public void onPageFinished(android.webkit.WebView v, String url) {
-                    v.evaluateJavascript(
-                            "(function(){var d=document.documentElement;"
-                                    + "return d.scrollWidth+'x'+window.innerWidth+' dpr='+window.devicePixelRatio"
-                                    + "+' body='+document.body.scrollWidth;})()",
-                            value -> EventLogger.get(HomeActivity.this).log("DSH", "视口 " + value));
-                }
-            });
-            String url = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getString("dsh_url", "");
-            if (url.isEmpty()) {
-                LinearLayout empty = Ui.col(this);
-                empty.addView(emptyState("还没配置 DSH 地址", "在设置里填 dsh_url / 用户 / 密码"));
-                return empty;
-            }
-            dshWeb.loadUrl(url);
-        } else {
-            // 从父容器摘下来再挂回去（同一个实例）
-            if (dshWeb.getParent() instanceof ViewGroup) {
-                ((ViewGroup) dshWeb.getParent()).removeView(dshWeb);
-            }
-        }
-        return dshWeb;
-    }
-
     /**
      * 返回键的唯一出口。
      *
@@ -4544,12 +4495,8 @@ public class HomeActivity extends Activity {
      * 返回会直接把 Activity 收掉。所以 33+ 同时注册 OnBackInvokedCallback，两条路都走这里。
      */
     private void handleBack() {
-        if (tab == TAB_DSH && dshWeb != null && dshWeb.canGoBack()) {
-            dshWeb.goBack();
-            return;
-        }
         if (tab != TAB_TODAY) {
-            switchTab(TAB_TODAY);          // Agent/DSH/收藏/录音 → 先回首页
+            switchTab(TAB_TODAY);          // Agent/收藏/录音 → 先回首页
             return;
         }
         finish();
@@ -7219,21 +7166,6 @@ public class HomeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_DSH_FILE && dshFileCallback != null) {
-            android.net.Uri[] uris = null;
-            if (resultCode == RESULT_OK && data != null) {
-                if (data.getClipData() != null) {
-                    int n = data.getClipData().getItemCount();
-                    uris = new android.net.Uri[n];
-                    for (int i = 0; i < n; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
-                } else if (data.getData() != null) {
-                    uris = new android.net.Uri[]{data.getData()};
-                }
-            }
-            dshFileCallback.onReceiveValue(uris);
-            dshFileCallback = null;
-            return;
-        }
         if (requestCode == REQ_TODO_FILE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
