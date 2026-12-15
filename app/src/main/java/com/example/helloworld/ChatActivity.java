@@ -288,6 +288,29 @@ public class ChatActivity extends Activity {
             }
 
             @Override
+            public void onSubmitImage(String text, android.net.Uri imageUri) {
+                Notify.show(ChatActivity.this, "正在识别图片…");
+                new Thread(() -> {
+                    try {
+                        String dataUrl = LlmClient.encodeImageDataUrl(ChatActivity.this, imageUri);
+                        String ocr = LlmClient.chatVision(
+                                LlmConfig.baseUrl(ChatActivity.this),
+                                LlmConfig.apiKey(ChatActivity.this),
+                                LlmConfig.model(ChatActivity.this),
+                                "请识别图片中的文字或要点。",
+                                text == null || text.isEmpty() ? "请识别图片内容" : text, dataUrl);
+                        String combined = (text == null || text.isEmpty() ? "" : text + "\n") + "[图片识别]\n" + ocr;
+                        runOnUiThread(() -> {
+                            input.setText(combined);
+                            send();
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Notify.show(ChatActivity.this, "图片识别失败：" + e.getMessage()));
+                    }
+                }, "chat-img").start();
+            }
+
+            @Override
             public void onRecordStart() {
                 String key = chatKey();
                 if (key != null) {
@@ -330,6 +353,12 @@ public class ChatActivity extends Activity {
         wrap.addView(quoteBar, qlp);
         wrap.addView(c.bar);
         return wrap;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Composer.handleActivityResult(requestCode, resultCode, data);
     }
 
     /** 当前对话在 messages 表里的 key（笔记用 noteId，任务用 task_<id>）。 */

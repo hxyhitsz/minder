@@ -2,6 +2,9 @@ package com.example.helloworld;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -11,30 +14,44 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 全局统一的"跟 Agent 说话"输入条：长按录音、右侧发送。
- * 首页、任务对话、笔记追问都复用它。
+ * 全局统一的"跟 Agent 说话"输入条：图片输入 + 长按录音 + 右侧发送。
+ * 首页、任务对话、笔记追问、ChatActivity 都复用它。
  */
 public class Composer {
+
+    public static final int REQ_COMPOSER_IMAGE = 6001;
+    private static WeakReference<Composer> pendingPicker;
 
     public interface Host {
         void onSubmit(String text);
         void onRecordStart();
         void onRecordStop(boolean send);
+        default void onSubmitImage(String text, Uri imageUri) {
+            onSubmit(text);
+        }
     }
 
     public final LinearLayout bar;
     public final EditText input;
     public final TextView sendBtn;
+    public final TextView imgBtn;
 
     private final Activity activity;
     private final Host host;
+    private final LinearLayout previewRow;
+    private final ImageView previewThumb;
+    private final TextView previewName;
+    private Uri selectedImage;
     /** 浮层挂载点：默认是 Activity 的 content；在 Dialog 里要换成 dialog 的 decorView。 */
     private ViewGroup overlayHost;
     private LinearLayout overlay;
@@ -53,12 +70,49 @@ public class Composer {
         this.activity = activity;
         this.host = host;
 
-        bar = Ui.row(activity);
-        bar.setBackground(Ui.round(activity, 24, 0xF2151920, Ui.STROKE));
-        bar.setPadding(Ui.dp(activity, 16), Ui.dp(activity, 4), Ui.dp(activity, 6), Ui.dp(activity, 4));
+        bar = Ui.col(activity);
         LinearLayout.LayoutParams bp = Ui.matchWrap();
         bp.setMargins(0, Ui.dp(activity, 6), 0, Ui.dp(activity, 12));
         bar.setLayoutParams(bp);
+
+        // 图片预览条（选图后浮现在输入胶囊正上方）
+        previewRow = Ui.row(activity);
+        previewRow.setGravity(Gravity.CENTER_VERTICAL);
+        previewRow.setBackground(Ui.round(activity, 14, 0xFF151920, Ui.STROKE));
+        previewRow.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 6), Ui.dp(activity, 10), Ui.dp(activity, 6));
+        previewRow.setVisibility(View.GONE);
+
+        previewThumb = new ImageView(activity);
+        previewThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        previewThumb.setBackground(Ui.round(activity, 8, 0xFF1E2430));
+        previewThumb.setClipToOutline(true);
+        previewRow.addView(previewThumb, Ui.lp(Ui.dp(activity, 40), Ui.dp(activity, 40)));
+
+        previewName = Ui.tv(activity, "已选图片", 11.5f, Ui.BODY);
+        previewName.setPadding(Ui.dp(activity, 10), 0, Ui.dp(activity, 6), 0);
+        previewRow.addView(previewName, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView clearImg = Ui.tv(activity, "×", 16, Ui.DIM);
+        clearImg.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 4), Ui.dp(activity, 4), Ui.dp(activity, 4));
+        clearImg.setOnClickListener(v -> clearImage());
+        previewRow.addView(clearImg);
+
+        LinearLayout.LayoutParams prp = Ui.matchWrap();
+        prp.setMargins(0, 0, 0, Ui.dp(activity, 6));
+        bar.addView(previewRow, prp);
+
+        LinearLayout pill = Ui.row(activity);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(Ui.round(activity, 24, 0xF2151920, Ui.STROKE));
+        pill.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 4), Ui.dp(activity, 6), Ui.dp(activity, 4));
+
+        imgBtn = Ui.tv(activity, "＋", 17, 0xFF9AA3B2);
+        imgBtn.setGravity(Gravity.CENTER);
+        imgBtn.setBackground(Ui.circle(activity, 0xFF222834));
+        imgBtn.setOnClickListener(v -> pickImage());
+        LinearLayout.LayoutParams ilp = Ui.lp(Ui.dp(activity, 34), Ui.dp(activity, 34));
+        ilp.setMarginEnd(Ui.dp(activity, 8));
+        pill.addView(imgBtn, ilp);
 
         input = new EditText(activity);
         input.setHint(hintText);
@@ -74,25 +128,75 @@ public class Composer {
             submit();
             return true;
         });
-        bar.addView(input, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pill.addView(input, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         sendBtn = Ui.tv(activity, "↑", 19, 0xFF7B8290);
         sendBtn.setGravity(Gravity.CENTER);
         sendBtn.setBackground(Ui.circle(activity, 0xFF2A313D));
         sendBtn.setOnClickListener(v -> submit());
-        bar.addView(sendBtn, Ui.lp(Ui.dp(activity, 46), Ui.dp(activity, 46)));
+        pill.addView(sendBtn, Ui.lp(Ui.dp(activity, 46), Ui.dp(activity, 46)));
+        bar.addView(pill, Ui.matchWrap());
 
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(android.text.Editable e) {
-                boolean has = e.toString().trim().length() > 0;
-                sendBtn.setBackground(Ui.circle(activity, has ? Ui.ACCENT : 0xFF2A313D));
-                sendBtn.setTextColor(has ? 0xFF0B0D10 : 0xFF7B8290);
+                refreshSendButton();
             }
         });
 
         setupHoldToTalk();
+    }
+
+    private void refreshSendButton() {
+        boolean has = input.getText().toString().trim().length() > 0 || selectedImage != null;
+        sendBtn.setBackground(Ui.circle(activity, has ? Ui.ACCENT : 0xFF2A313D));
+        sendBtn.setTextColor(has ? 0xFF0B0D10 : 0xFF7B8290);
+    }
+
+    private void pickImage() {
+        pendingPicker = new WeakReference<>(this);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            activity.startActivityForResult(i, REQ_COMPOSER_IMAGE);
+        } catch (Exception e) {
+            Notify.show(activity, "打不开相册：" + e.getMessage());
+        }
+    }
+
+    public static boolean handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQ_COMPOSER_IMAGE) return false;
+        Composer c = pendingPicker == null ? null : pendingPicker.get();
+        pendingPicker = null;
+        if (c != null && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            c.attachImage(data.getData());
+        }
+        return true;
+    }
+
+    public void attachImage(Uri uri) {
+        this.selectedImage = uri;
+        try {
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = 8;
+            try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                Bitmap bm = BitmapFactory.decodeStream(is, null, opts);
+                if (bm != null) previewThumb.setImageBitmap(bm);
+            }
+        } catch (Exception ignored) {
+        }
+        previewName.setText("已选图片 · 点发送进行识别/对话");
+        previewRow.setVisibility(View.VISIBLE);
+        refreshSendButton();
+    }
+
+    public void clearImage() {
+        selectedImage = null;
+        previewThumb.setImageDrawable(null);
+        previewRow.setVisibility(View.GONE);
+        refreshSendButton();
     }
 
     /** 在 Dialog 里使用时，把录音浮层挂到 Dialog 的窗口上。 */
@@ -119,9 +223,15 @@ public class Composer {
 
     private void submit() {
         String text = input.getText().toString().trim();
-        if (text.isEmpty()) return;
+        Uri img = selectedImage;
+        if (text.isEmpty() && img == null) return;
         input.setText("");
-        host.onSubmit(text);
+        if (img != null) {
+            clearImage();
+            host.onSubmitImage(text, img);
+        } else {
+            host.onSubmit(text);
+        }
     }
 
     /** 长按输入框 → 浮层录音；上滑 → 松开取消。 */

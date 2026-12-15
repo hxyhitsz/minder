@@ -175,6 +175,92 @@ public class LlmClient {
         return out.trim();
     }
 
+    /** 把本地图片 Uri 等比缩放到最大边 1280px 并编码为 data:image/jpeg;base64,...。 */
+    public static String encodeImageDataUrl(android.content.Context ctx, android.net.Uri uri) throws IOException {
+        if (ctx == null || uri == null) throw new IOException("图片为空");
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new IOException("无法打开图片");
+            android.graphics.BitmapFactory.decodeStream(is, null, bounds);
+        }
+        int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+        int sample = 1;
+        while (maxDim / sample > 1280) sample *= 2;
+        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        android.graphics.Bitmap bm;
+        try (InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+            bm = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+        }
+        if (bm == null) throw new IOException("图片解码失败");
+        int w = bm.getWidth(), h = bm.getHeight();
+        if (Math.max(w, h) > 1280) {
+            float scale = 1280f / Math.max(w, h);
+            android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                    bm, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+            if (scaled != bm) bm.recycle();
+            bm = scaled;
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, bos);
+        bm.recycle();
+        String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+        return "data:image/jpeg;base64," + b64;
+    }
+
+    /** 多模态 Vision 对话（OpenAI 兼容格式：text + image_url）。 */
+    public static String chatVision(String baseUrl, String apiKey, String model,
+                                    String system, String text, String imageDataUrl) throws IOException {
+        String base = baseUrl == null ? "" : baseUrl.trim();
+        if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        if (base.isEmpty()) throw new IOException("base URL 为空");
+
+        JSONObject body = new JSONObject();
+        try {
+            body.put("model", model);
+            body.put("temperature", 0.2);
+            JSONArray messages = new JSONArray();
+            if (system != null && !system.isEmpty()) {
+                messages.put(new JSONObject().put("role", "system").put("content", system));
+            }
+            JSONArray content = new JSONArray();
+            content.put(new JSONObject().put("type", "text").put("text", text == null ? "" : text));
+            content.put(new JSONObject().put("type", "image_url")
+                    .put("image_url", new JSONObject().put("url", imageDataUrl)));
+            messages.put(new JSONObject().put("role", "user").put("content", content));
+            body.put("messages", messages);
+        } catch (Exception e) {
+            throw new IOException("构造 Vision 请求失败: " + e.getMessage());
+        }
+
+        HttpURLConnection conn = (HttpURLConnection) new URL(base + "/chat/completions").openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        conn.setReadTimeout(READ_TIMEOUT_MS);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        conn.setRequestProperty("Authorization", "Bearer " + (apiKey == null ? "" : apiKey));
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int code = conn.getResponseCode();
+        String resp = readAll(code >= 400 ? conn.getErrorStream() : conn.getInputStream());
+        conn.disconnect();
+        if (code != 200) throw new IOException("HTTP " + code + ": " + shorten(resp, 300));
+        try {
+            JSONObject root = new JSONObject(resp);
+            JSONArray choices = root.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) throw new IOException("响应无 choices");
+            JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+            if (message == null) throw new IOException("响应无 message");
+            reportUsage(model, resp);
+            return message.optString("content", "");
+        } catch (org.json.JSONException e) {
+            throw new IOException("解析响应失败: " + e.getMessage());
+        }
+    }
+
     // ---------------- 内部 ----------------
 
     private static HttpURLConnection openChat(String baseUrl, String apiKey, String model,

@@ -712,6 +712,11 @@ public class HomeActivity extends Activity {
             }
 
             @Override
+            public void onSubmitImage(String text, Uri imageUri) {
+                submitImageComposer(text, imageUri);
+            }
+
+            @Override
             public void onRecordStart() {
                 startServiceSafely(new Intent(HomeActivity.this, AudioService.class)
                         .setAction(AudioService.ACTION_START_RECORDING));
@@ -809,6 +814,62 @@ public class HomeActivity extends Activity {
                     if (err != null) Notify.show(this, "整理失败：" + err);
                     if (tab == TAB_AGENT) switchTab(TAB_AGENT);
                 })), "text-note").start();
+    }
+
+    /** 主对话发送图片：压缩编码后调用 Vision 模型做 OCR/整理并存入笔记。 */
+    private void submitImageComposer(final String text, final Uri imageUri) {
+        if (imageUri == null) return;
+        Notify.show(this, "正在识别图片…");
+        switchTab(TAB_AGENT);
+        new Thread(() -> {
+            String noteId = "img_" + System.currentTimeMillis();
+            long now = System.currentTimeMillis();
+            String userText = (text == null || text.trim().isEmpty()) ? "[图片]" : "[图片] " + text.trim();
+            String savedPath = "";
+            try {
+                java.io.File dir = new java.io.File(getFilesDir(), "images");
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File outF = new java.io.File(dir, noteId + ".jpg");
+                try (java.io.InputStream is = getContentResolver().openInputStream(imageUri);
+                     java.io.FileOutputStream os = new java.io.FileOutputStream(outF)) {
+                    if (is != null) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+                        savedPath = outF.getAbsolutePath();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            String reply;
+            String summary = (text == null || text.trim().isEmpty()) ? "图片记录" : text.trim();
+            try {
+                String dataUrl = LlmClient.encodeImageDataUrl(this, imageUri);
+                LlmClient.tagFeature = "vision";
+                String prompt = (text == null || text.trim().isEmpty())
+                        ? "请准确识别图片中的全部文字（OCR）并总结核心内容；如果是资料或题目，请提取关键要点。"
+                        : text.trim();
+                reply = LlmClient.chatVision(
+                        LlmConfig.baseUrl(this), LlmConfig.apiKey(this), LlmConfig.model(this),
+                        "你是私人管家 Minder 的多模态助手，请简洁准确地识别图片并回答用户。",
+                        prompt, dataUrl);
+                if (summary.equals("图片记录") && reply != null && !reply.isEmpty()) {
+                    summary = reply.replace('\n', ' ').trim();
+                    if (summary.length() > 32) summary = summary.substring(0, 32) + "…";
+                }
+            } catch (Exception e) {
+                reply = "图片已保存，但视觉识别失败（" + e.getMessage()
+                        + "；如需图片 OCR 请在设置中选用支持视觉的模型）。";
+            }
+            AgentDb db = AgentDb.get(this);
+            db.upsertNote(noteId, now, savedPath, userText, summary, reply, "image", true);
+            db.indexNote(noteId, userText + "\n" + reply);
+            runOnUiThread(() -> {
+                if (tab == TAB_AGENT) switchTab(TAB_AGENT);
+                Notify.show(this, "图片处理完成");
+            });
+        }, "img-vision").start();
     }
 
     // ---------------- tab 切换 ----------------
@@ -2333,6 +2394,26 @@ public class HomeActivity extends Activity {
             }
 
             @Override
+            public void onSubmitImage(String text, Uri imageUri) {
+                Notify.show(HomeActivity.this, "正在识别图片…");
+                new Thread(() -> {
+                    try {
+                        String dataUrl = LlmClient.encodeImageDataUrl(HomeActivity.this, imageUri);
+                        String ocr = LlmClient.chatVision(
+                                LlmConfig.baseUrl(HomeActivity.this),
+                                LlmConfig.apiKey(HomeActivity.this),
+                                LlmConfig.model(HomeActivity.this),
+                                "请提取图片中的文字、公式或解题步骤，用简洁文本输出。",
+                                text == null || text.isEmpty() ? "请识别图片内容" : text, dataUrl);
+                        String combined = (text == null || text.isEmpty() ? "" : text + "\n") + "[图片识别]\n" + ocr;
+                        runOnUiThread(() -> askSocratic.accept(combined, false));
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Notify.show(HomeActivity.this, "图片识别失败：" + e.getMessage()));
+                    }
+                }, "socratic-img").start();
+            }
+
+            @Override
             public void onRecordStart() {
                 getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                         .edit().putString("chat_capture_key", chatKey[0]).apply();
@@ -2915,6 +2996,10 @@ public class HomeActivity extends Activity {
             @Override public void onSubmit(String text) {
                 submitComposer(text);
                 new android.os.Handler(getMainLooper()).postDelayed(render[0], 1200);
+            }
+            @Override public void onSubmitImage(String text, Uri imageUri) {
+                submitImageComposer(text, imageUri);
+                new android.os.Handler(getMainLooper()).postDelayed(render[0], 2000);
             }
             @Override public void onRecordStart() {
                 startServiceSafely(new Intent(HomeActivity.this, AudioService.class)
@@ -7099,6 +7184,26 @@ public class HomeActivity extends Activity {
             }
 
             @Override
+            public void onSubmitImage(String text, Uri imageUri) {
+                Notify.show(HomeActivity.this, "正在识别图片…");
+                new Thread(() -> {
+                    try {
+                        String dataUrl = LlmClient.encodeImageDataUrl(HomeActivity.this, imageUri);
+                        String ocr = LlmClient.chatVision(
+                                LlmConfig.baseUrl(HomeActivity.this),
+                                LlmConfig.apiKey(HomeActivity.this),
+                                LlmConfig.model(HomeActivity.this),
+                                "请提取图片中的文字、公式或解题步骤，用简洁文本输出。",
+                                text == null || text.isEmpty() ? "请识别图片内容" : text, dataUrl);
+                        String combined = (text == null || text.isEmpty() ? "" : text + "\n") + "[图片识别]\n" + ocr;
+                        runOnUiThread(() -> askSocratic.accept(combined, false));
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Notify.show(HomeActivity.this, "图片识别失败：" + e.getMessage()));
+                    }
+                }, "socratic-img").start();
+            }
+
+            @Override
             public void onRecordStart() {
                 getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                         .edit().putString("chat_capture_key", chatKey).apply();
@@ -7325,6 +7430,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (Composer.handleActivityResult(requestCode, resultCode, data)) return;
         if (requestCode == REQ_TODO_FILE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
