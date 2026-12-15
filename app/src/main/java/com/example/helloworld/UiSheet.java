@@ -224,6 +224,8 @@ public class UiSheet {
         Dialog dialog;
         float startY;
         boolean dragging;
+        boolean draggingUp;
+        int startCardH;
         boolean pulledUp;
 
         DragFrame(Activity a) {
@@ -247,12 +249,14 @@ public class UiSheet {
                 case MotionEvent.ACTION_DOWN:
                     startY = ev.getRawY();
                     dragging = false;
+                    draggingUp = false;
                     pulledUp = false;
                     disallow = false;
+                    startCardH = card == null ? 0 : card.getHeight();
                     outside = card == null || ev.getY() < card.getTop();
                     if (outside) return true;      // 点在遮罩上：吃掉，抬手时关闭
                     float headerBottom = card.getTop()
-                            + 70 * getResources().getDisplayMetrics().density;
+                            + 96 * getResources().getDisplayMetrics().density;
                     fromHeader = ev.getY() < headerBottom;
                     break;
                 case MotionEvent.ACTION_MOVE: {
@@ -260,19 +264,30 @@ public class UiSheet {
                     if (disallow) break;               // 子控件在滚/在翻，别抢手势
                     float dy = ev.getRawY() - startY;
                     boolean atTop = scroller != null && scroller.getScrollY() <= 0;
-                    if (!pulledUp && dy < -32 * getResources().getDisplayMetrics().density) {
-                        if (owner != null && owner.pullUpAction != null) {
+                    boolean atBottom = scroller == null || !scroller.canScrollVertically(1);
+                    if (!dragging && !draggingUp && owner != null && !owner.isExpanded
+                            && (fromHeader || atBottom) && dy < -8 * getResources().getDisplayMetrics().density) {
+                        if (owner.pullUpAction != null) {
                             pulledUp = true;
                             owner.pullUpAction.run();
                             return true;
                         }
-                        if (owner != null && !owner.isExpanded && (fromHeader || atTop)) {
-                            pulledUp = true;
-                            owner.expandToFullscreen(true);
-                            return true;
-                        }
+                        draggingUp = true;
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
                     }
-                    if (!dragging && (fromHeader || atTop) && dy > 8 * getResources().getDisplayMetrics().density) {
+                    if (draggingUp && card != null) {
+                        int screenH = getResources().getDisplayMetrics().heightPixels;
+                        int baseH = startCardH > 0 ? startCardH : (int) (screenH * 0.66f);
+                        int nextH = Math.max(baseH, Math.min(screenH, Math.round(baseH - dy)));
+                        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+                        lp.height = nextH;
+                        card.setLayoutParams(lp);
+                        return true;
+                    }
+                    if (!dragging && !draggingUp && (fromHeader || atTop) && dy > 8 * getResources().getDisplayMetrics().density) {
                         dragging = true;
                         MotionEvent cancel = MotionEvent.obtain(ev);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -292,6 +307,15 @@ public class UiSheet {
                         if (dialog != null && ev.getActionMasked() == MotionEvent.ACTION_UP) {
                             if (!owner.guardKeyboard()) dialog.dismiss();
                         }
+                        return true;
+                    }
+                    if (draggingUp) {
+                        draggingUp = false;
+                        int screenH = getResources().getDisplayMetrics().heightPixels;
+                        int baseH = (int) (screenH * 0.66f);
+                        int curH = card == null ? baseH : card.getHeight();
+                        boolean expand = curH > baseH + 48 * getResources().getDisplayMetrics().density;
+                        if (owner != null) owner.expandToFullscreen(expand);
                         return true;
                     }
                     if (!dragging) break;
