@@ -1887,9 +1887,6 @@ public class HomeActivity extends Activity {
             }
         });
 
-        // 第一块：任务总账（内容静态，跟行情/热量放同一层）
-        stack.addBoard(buildBigTodoCard());
-
         List<String> ids = ViewStore.list(this);
         ids.remove(ViewHostActivity.VIEW_DEMO);
         ids.sort((a, b) -> {
