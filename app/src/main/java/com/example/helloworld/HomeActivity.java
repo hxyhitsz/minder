@@ -1213,29 +1213,50 @@ public class HomeActivity extends Activity {
         }
     }
 
+    private void openTodoNoteSheet(final AgentDb.TodoItem item) {
+        final UiSheet sheet = UiSheet.create(this);
+        sheet.fullscreen();
+        sheet.header.setVisibility(View.VISIBLE);
+
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, 0, 0, Ui.dp(this, 8));
+        TextView back = Ui.tv(this, "\u2039", 22, Ui.ACCENT);
+        back.setPadding(0, 0, Ui.dp(this, 10), 0);
+        back.setOnClickListener(v -> sheet.dialog.dismiss());
+        head.addView(back);
+
+        String title = (item.title == null || item.title.isEmpty()) ? "原文导读" : item.title;
+        TextView tvTitle = Ui.tv(this, title, 17, Ui.TEXT);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(tvTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView studyBtn = Ui.tv(this, "✦ 开始带学", 12, Ui.ACCENT);
+        studyBtn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.14f)));
+        studyBtn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        studyBtn.setOnClickListener(v -> {
+            sheet.dialog.dismiss();
+            AgentDb.TodoRow row = AgentDb.get(this).todoById(item.todoId);
+            if (row != null) taskDetail(row);
+        });
+        head.addView(studyBtn);
+        sheet.header.addView(head, Ui.matchWrap());
+
+        TextView tv = Ui.tv(this, "", 13.5f, Ui.BODY);
+        tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
+        tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 16));
+        tv.setTextIsSelectable(true);
+        tv.setText(RichText.of(TexText.prettify(item.body == null ? "" : item.body),
+                Ui.BODY, this::openMathSheet));
+        tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        tv.setHighlightColor(0x00000000);
+        sheet.body.addView(tv, Ui.matchWrap());
+        sheet.show();
+    }
+
     private void openTodoItem(AgentDb.TodoItem item) {
         if ("note".equals(item.kind)) {
-            ScrollView sv = new ScrollView(this);
-            sv.setBackgroundColor(Ui.BG);
-            TextView tv = new TextView(this);
-            tv.setTextColor(Ui.BODY);
-            tv.setTextSize(14f);
-            tv.setLineSpacing(0, 1.35f);
-            tv.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
-            tv.setTextIsSelectable(true);
-            tv.setText(RichText.of(item.body == null ? "" : item.body, Ui.BODY, this::openMathSheet));
-            tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-            sv.addView(tv);
-            String title = (item.title == null || item.title.isEmpty()) ? "材料笔记" : item.title;
-            new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(title)
-                    .setView(sv)
-                    .setPositiveButton("✦ 开始带学", (d, w) -> {
-                        AgentDb.TodoRow row = AgentDb.get(this).todoById(item.todoId);
-                        if (row != null) taskDetail(row);
-                    })
-                    .setNegativeButton("关闭", null)
-                    .show();
+            openTodoNoteSheet(item);
             return;
         }
         String target = "link".equals(item.kind) ? item.url : item.path;
@@ -2064,17 +2085,19 @@ public class HomeActivity extends Activity {
         head.addView(titleBox, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // 题面折叠开关：题面固定在顶部 header，与下方苏格拉底对话区完全分离，互不遮挡
-        final boolean[] stmtExpanded = {true};
-        final TextView toggleStmt = Ui.tv(this, "收起题面 ▴", 11.5f, Ui.ACCENT);
+        final boolean hasChat = AgentDb.get(this).messagesFor("problem_" + cur[0].id).size() > 1;
+        final boolean[] stmtExpanded = {!hasChat};
+        final TextView toggleStmt = Ui.tv(this, hasChat ? "展开题面 ▾" : "收起题面 ▴", 11.5f, Ui.ACCENT);
         toggleStmt.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
         toggleStmt.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
         head.addView(toggleStmt);
         sheet.header.addView(head, Ui.matchWrap());
 
-        // 题面独立滚动框（限高，不挤占下方对话视线）
+        // 题面独立滚动框（限高，且已有对话时默认收起，不遮挡下方对话视线）
         final ScrollView stmtScroll = new ScrollView(this);
         stmtScroll.setVerticalScrollBarEnabled(true);
         stmtScroll.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
+        stmtScroll.setVisibility(stmtExpanded[0] ? View.VISIBLE : View.GONE);
         final TextView stmtView = Ui.tv(this, "", 12.5f, 0xFFD5DAE2);
         stmtView.setText(RichText.of(TexText.prettify(
                         cur[0].statement == null ? "" : cur[0].statement),
@@ -6744,6 +6767,42 @@ public class HomeActivity extends Activity {
             String[] parts = bundleSectionParts(bundle, r.text);
             briefLine.setText("Personal Agent：已同步" + (parts[0].isEmpty() ? "（全局）" : "（" + parts[0] + "）"));
             briefLine.setTextColor(Ui.GREEN);
+        }
+
+        // ---- 电脑端导读 / 原文链接入口（可随时点开复盘再返回） ----
+        AgentDb.TodoItem guideItem = null;
+        AgentDb.TodoItem linkItem = null;
+        for (AgentDb.TodoItem it : db.todoItems(r.id)) {
+            if (guideItem == null && "note".equals(it.kind) && "电脑端导读".equals(it.title)) {
+                guideItem = it;
+            } else if (linkItem == null && "link".equals(it.kind) && it.url != null && !it.url.isEmpty()) {
+                linkItem = it;
+            }
+        }
+        if (guideItem != null || linkItem != null) {
+            LinearLayout guideRow = Ui.row(this);
+            guideRow.setGravity(Gravity.CENTER_VERTICAL);
+            guideRow.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
+            if (guideItem != null) {
+                final AgentDb.TodoItem g = guideItem;
+                TextView btn = Ui.tv(this, "原文导读", 12, Ui.ACCENT);
+                btn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.14f)));
+                btn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+                btn.setOnClickListener(v -> openTodoNoteSheet(g));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(Ui.dp(this, 8));
+                guideRow.addView(btn, lp);
+            }
+            if (linkItem != null) {
+                final AgentDb.TodoItem lk = linkItem;
+                TextView btn = Ui.tv(this, "打开原文", 12, Ui.SYN_STR);
+                btn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.SYN_STR, 0.14f)));
+                btn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+                btn.setOnClickListener(v -> openTodoItem(lk));
+                guideRow.addView(btn);
+            }
+            body.addView(guideRow, Ui.matchWrap());
         }
 
         // ---- 题目：这条待办挂着一道题时，先摆题面和开场，点进来就能开练 ----

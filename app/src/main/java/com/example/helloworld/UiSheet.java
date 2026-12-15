@@ -30,6 +30,7 @@ public class UiSheet {
     private final LinearLayout card;
     private final ScrollView scroller;
     private final LinearLayout handleZone;
+    private boolean isFullscreen;
     /** 面板里有输入框正在输入时，点外面先收键盘而不是关面板。 */
     private java.util.function.BooleanSupplier typing;
     private Runnable blurAction;
@@ -137,6 +138,7 @@ public class UiSheet {
 
     /** 整页模式，可指定页面底色（详情页用深炭黑，避免死黑发刺）。 */
     public void fullscreen(int bgColor) {
+        isFullscreen = true;
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
         card.setBackground(bg);
@@ -213,6 +215,7 @@ public class UiSheet {
                     fromHeader = ev.getY() < headerBottom;
                     break;
                 case MotionEvent.ACTION_MOVE: {
+                    if (owner != null && owner.isFullscreen) break;   // 全屏模式不抢内部滚动手势
                     if (disallow) break;               // 子控件在滚/在翻，别抢手势
                     float dy = ev.getRawY() - startY;
                     boolean atTop = scroller != null && scroller.getScrollY() <= 0;
