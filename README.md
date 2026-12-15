@@ -14,15 +14,38 @@
 
 ### 实机功能截图（1080 × 2400 等比对齐）
 
-| 主页看板 & 苏格拉底刷题 | 多平台链接收藏 & 标签筛选 | 自然语言生成自定义看板 |
-| :---: | :---: | :---: |
-| <img src="docs/shots/diffusion-card.png" width="240" alt="主页与苏格拉底刷题卡片" /> | <img src="docs/shots/fav-page.png" width="240" alt="多平台收藏页" /> | <img src="docs/shots/view-create.png" width="240" alt="生成自定义看板" /> |
-| 顶部切换 LeetCode / LLM / 待办卡片，支持子知识点掌握度追踪与对话检验 | 归档博客、视频、公众号、抖音、帖子链接，按主题标签与阅读状态过滤 | 用一句话描述需求，本地生成交互式 HTML/图表看板并保存 |
-
-| 饮食与消耗周看板 | 自定义热量收支看板 | 流式思考与看板生成过程 |
-| :---: | :---: | :---: |
-| <img src="docs/shots/view-week.png" width="240" alt="本周饮食与消耗看板" /> | <img src="docs/shots/view-generated.png" width="240" alt="自定义热量收支看板" /> | <img src="docs/shots/view-streaming.png" width="240" alt="流式生成自定义看板" /> |
-| 7 天摄入/消耗柱状图、净热量统计，点击柱子查看当日明细 | 基于本地 SQLite 账本实时渲染的 HTML 视图，统一暗色设计语言 | 实时展示模型思考流与代码生成进度，生成后即刻保存打开 |
+<table>
+  <tr>
+    <th width="33%" align="center">主页看板 &amp; 苏格拉底刷题</th>
+    <th width="33%" align="center">多平台链接收藏 &amp; 标签筛选</th>
+    <th width="33%" align="center">自然语言生成自定义看板</th>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/shots/diffusion-card.png" width="220" alt="主页与苏格拉底刷题卡片" /></td>
+    <td width="33%" align="center"><img src="docs/shots/fav-page.png" width="220" alt="多平台收藏页" /></td>
+    <td width="33%" align="center"><img src="docs/shots/view-create.png" width="220" alt="生成自定义看板" /></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><sub>顶部切换 LeetCode / LLM / 待办卡片，支持子知识点掌握度追踪与对话检验</sub></td>
+    <td width="33%" align="center"><sub>归档博客、视频、公众号、抖音、帖子链接，按主题标签与阅读状态过滤</sub></td>
+    <td width="33%" align="center"><sub>用一句话描述需求，本地生成交互式 HTML / 图表看板并保存</sub></td>
+  </tr>
+  <tr>
+    <th width="33%" align="center">饮食与消耗周看板</th>
+    <th width="33%" align="center">自定义热量收支看板</th>
+    <th width="33%" align="center">流式思考与看板生成过程</th>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/shots/view-week.png" width="220" alt="本周饮食与消耗看板" /></td>
+    <td width="33%" align="center"><img src="docs/shots/view-generated.png" width="220" alt="自定义热量收支看板" /></td>
+    <td width="33%" align="center"><img src="docs/shots/view-streaming.png" width="220" alt="流式生成自定义看板" /></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><sub>7 天摄入 / 消耗柱状图、净热量统计，点击柱子查看当日明细</sub></td>
+    <td width="33%" align="center"><sub>基于本地 SQLite 账本实时渲染的 HTML 视图，统一暗色设计语言</sub></td>
+    <td width="33%" align="center"><sub>实时展示模型思考流与代码生成进度，生成后即刻保存打开</sub></td>
+  </tr>
+</table>
 
 ### 硬件端：ESP32-S3 BLE 无线麦克风 UI（Sweetie 16）
 
