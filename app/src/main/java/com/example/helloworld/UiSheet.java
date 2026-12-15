@@ -31,6 +31,8 @@ public class UiSheet {
     private final ScrollView scroller;
     private final LinearLayout handleZone;
     private boolean isFullscreen;
+    private boolean isExpanded;
+    private int baseTopInset, baseBotInset;
     /** 面板里有输入框正在输入时，点外面先收键盘而不是关面板。 */
     private java.util.function.BooleanSupplier typing;
     private Runnable blurAction;
@@ -99,6 +101,49 @@ public class UiSheet {
 
         dialog.setContentView(frame);
         dialog.setCanceledOnTouchOutside(true);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            frame.setOnApplyWindowInsetsListener((v, ins) -> {
+                android.graphics.Insets bars = ins.getInsets(android.view.WindowInsets.Type.systemBars());
+                android.graphics.Insets ime = ins.getInsets(android.view.WindowInsets.Type.ime());
+                baseTopInset = bars.top;
+                baseBotInset = Math.max(bars.bottom, ime.bottom);
+                applyCardPadding();
+                return ins;
+            });
+        }
+    }
+
+    private void applyCardPadding() {
+        int side = Ui.dp(activity, 18);
+        if (isFullscreen || isExpanded) {
+            card.setPadding(side, Math.max(Ui.dp(activity, 14), baseTopInset + Ui.dp(activity, 6)),
+                    side, Math.max(Ui.dp(activity, 18), baseBotInset + Ui.dp(activity, 8)));
+        } else {
+            card.setPadding(side, Ui.dp(activity, 8), side,
+                    Math.max(Ui.dp(activity, 18), baseBotInset + Ui.dp(activity, 8)));
+        }
+    }
+
+    /** 抽屉上拉展开到满屏；或从满屏收回到 2/3 高度。 */
+    public void expandToFullscreen(boolean expand) {
+        if (isFullscreen || isExpanded == expand) return;
+        isExpanded = expand;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF1C212B);
+        if (expand) {
+            bg.setCornerRadius(0);
+        } else {
+            float r = Ui.dp(activity, 22);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            bg.setStroke(Ui.dp(activity, 1), 0xFF303845);
+        }
+        card.setBackground(bg);
+        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+        lp.height = expand ? ViewGroup.LayoutParams.MATCH_PARENT : (int) (screenH * 0.66f);
+        lp.gravity = expand ? Gravity.TOP : Gravity.BOTTOM;
+        card.setLayoutParams(lp);
+        applyCardPadding();
     }
 
     public static UiSheet create(Activity a) {
@@ -150,7 +195,6 @@ public class UiSheet {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
         card.setBackground(bg);
-        card.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 14), Ui.dp(activity, 18), Ui.dp(activity, 18));
         handleZone.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
         lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -158,18 +202,7 @@ public class UiSheet {
         card.setLayoutParams(lp);
         card.setOnClickListener(null);   // 不再“点内容就收起”
         card.setClickable(false);
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            final int side = Ui.dp(activity, 18);
-            final int baseTop = Ui.dp(activity, 14);
-            final int baseBot = Ui.dp(activity, 18);
-            frame.setOnApplyWindowInsetsListener((v, ins) -> {
-                android.graphics.Insets bars = ins.getInsets(android.view.WindowInsets.Type.systemBars());
-                android.graphics.Insets ime = ins.getInsets(android.view.WindowInsets.Type.ime());
-                card.setPadding(side, Math.max(baseTop, bars.top + Ui.dp(activity, 6)),
-                        side, Math.max(baseBot, Math.max(bars.bottom, ime.bottom) + Ui.dp(activity, 8)));
-                return ins;
-            });
-        }
+        applyCardPadding();
     }
 
     public void show() {
@@ -227,15 +260,19 @@ public class UiSheet {
                     if (disallow) break;               // 子控件在滚/在翻，别抢手势
                     float dy = ev.getRawY() - startY;
                     boolean atTop = scroller != null && scroller.getScrollY() <= 0;
-                    if (!pulledUp && dy < -40 * getResources().getDisplayMetrics().density) {
-                        // 上拉 → 打开独立页面（不拉伸弹窗）
-                        pulledUp = true;
+                    if (!pulledUp && dy < -32 * getResources().getDisplayMetrics().density) {
                         if (owner != null && owner.pullUpAction != null) {
+                            pulledUp = true;
                             owner.pullUpAction.run();
+                            return true;
                         }
-                        return true;
+                        if (owner != null && !owner.isExpanded && (fromHeader || atTop)) {
+                            pulledUp = true;
+                            owner.expandToFullscreen(true);
+                            return true;
+                        }
                     }
-                    if (!dragging && atTop && dy > 8 * getResources().getDisplayMetrics().density) {
+                    if (!dragging && (fromHeader || atTop) && dy > 8 * getResources().getDisplayMetrics().density) {
                         dragging = true;
                         MotionEvent cancel = MotionEvent.obtain(ev);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -262,10 +299,15 @@ public class UiSheet {
                     float dy = Math.max(0, card.getTranslationY());
                     float threshold = 110 * getResources().getDisplayMetrics().density;
                     if (dy > threshold) {
-                        card.animate().translationY(card.getHeight()).setDuration(180)
-                                .withEndAction(() -> {
-                                    if (dialog != null) dialog.dismiss();
-                                }).start();
+                        if (owner != null && owner.isExpanded) {
+                            owner.expandToFullscreen(false);
+                            card.animate().translationY(0).setDuration(150).start();
+                        } else {
+                            card.animate().translationY(card.getHeight()).setDuration(180)
+                                    .withEndAction(() -> {
+                                        if (dialog != null) dialog.dismiss();
+                                    }).start();
+                        }
                     } else {
                         card.animate().translationY(0).setDuration(150).start();
                     }

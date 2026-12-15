@@ -1591,7 +1591,7 @@ public class HomeActivity extends Activity {
         drawer.show();
     }
 
-    /** 原文导读 2/3 底部抽屉（与「查看题面」「子任务」完全统一，保留上次阅读滚动记忆点）。 */
+    /** 原文导读 2/3 底部抽屉（支持上拉满屏，分色卡片 + 独立公式框，保留滚动记忆点）。 */
     private void openTodoNoteSheet(final AgentDb.TodoItem item) {
         final UiSheet drawer = UiSheet.create(this);
         drawer.header.setVisibility(View.VISIBLE);
@@ -1606,22 +1606,98 @@ public class HomeActivity extends Activity {
         tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(tvTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        final boolean[] full = {false};
+        final TextView expandTv = Ui.tv(this, "满屏", 11.5f, Ui.DIM);
+        expandTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        expandTv.setOnClickListener(v -> {
+            full[0] = !full[0];
+            drawer.expandToFullscreen(full[0]);
+            expandTv.setText(full[0] ? "收起" : "满屏");
+        });
+        head.addView(expandTv);
+
         TextView closeTv = Ui.tv(this, "完成", 12, Ui.ACCENT);
-        closeTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        closeTv.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
         closeTv.setOnClickListener(v -> drawer.dialog.dismiss());
         head.addView(closeTv);
         drawer.header.addView(head, Ui.matchWrap());
         drawer.header.addView(detailDivider());
 
-        TextView tv = Ui.tv(this, "", 13.5f, Ui.BODY);
-        tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
-        tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 16));
-        tv.setTextIsSelectable(true);
-        tv.setText(RichText.statement(item.body == null ? "" : item.body,
-                Ui.BODY, this::openMathSheet));
-        tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        tv.setHighlightColor(0x00000000);
-        drawer.body.addView(tv, Ui.matchWrap());
+        // 按 ### 章节拆分成彩色卡片；$$...$$ 公式独立成可横滑公式块，彻底解决错行
+        String raw = item.body == null ? "" : item.body.trim();
+        String[] sections = raw.split("(?m)(?=^#{1,3}\\s+)");
+        int[] palette = {Ui.SYN_STR, Ui.ACCENT, Ui.SYN_NUM, 0xFFB39DFF};
+        int secIdx = 0;
+        for (String sec : sections) {
+            String trimmed = sec.trim();
+            if (trimmed.isEmpty()) continue;
+            int hue = palette[secIdx % palette.length];
+            String secHeading = "";
+            String secBody = trimmed;
+            if (trimmed.startsWith("#")) {
+                int nl = trimmed.indexOf('\n');
+                secHeading = (nl > 0 ? trimmed.substring(0, nl) : trimmed)
+                        .replaceAll("^#{1,4}\\s*", "").trim();
+                secBody = nl > 0 ? trimmed.substring(nl + 1).trim() : "";
+            }
+            if (trimmed.startsWith("#")) secIdx++;
+
+            LinearLayout card = Ui.col(this);
+            card.setBackground(Ui.round(this, 14, 0xFF13161C, 0xFF212734));
+            card.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+            LinearLayout.LayoutParams clp = Ui.matchWrap();
+            clp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+
+            if (!secHeading.isEmpty()) {
+                LinearLayout hrow = Ui.row(this);
+                hrow.setGravity(Gravity.CENTER_VERTICAL);
+                View dot = new View(this);
+                dot.setBackground(Ui.circle(this, hue));
+                LinearLayout.LayoutParams dlp = Ui.lp(Ui.dp(this, 7), Ui.dp(this, 7));
+                dlp.setMarginEnd(Ui.dp(this, 8));
+                hrow.addView(dot, dlp);
+                TextView htv = Ui.tv(this, secHeading, 13.5f, hue);
+                htv.setTypeface(null, android.graphics.Typeface.BOLD);
+                hrow.addView(htv);
+                hrow.setPadding(0, 0, 0, Ui.dp(this, 8));
+                card.addView(hrow, Ui.matchWrap());
+            }
+
+            // 切分独立公式块 $$...$$ 与正文
+            String normalized = secBody.replace("\\[", "$$").replace("\\]", "$$")
+                    .replace("\\(", "$").replace("\\)", "$");
+            String[] blocks = normalized.split("\\$\\$", -1);
+            for (int bi = 0; bi < blocks.length; bi++) {
+                String part = blocks[bi].trim();
+                if (part.isEmpty()) continue;
+                if (bi % 2 == 1) {
+                    // 独立公式块：深底框 + 可横向滚动，绝不折行错位
+                    android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
+                    hsv.setHorizontalScrollBarEnabled(false);
+                    hsv.setBackground(Ui.round(this, 10, 0xFF0B0D10, Ui.alpha(hue, 0.25f)));
+                    hsv.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+                    TextView ftv = Ui.tv(this, "", 13.5f, 0xFFE8EAED);
+                    ftv.setText(RichText.of("$" + part + "$", 0xFFE8EAED, this::openMathSheet));
+                    ftv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                    ftv.setHighlightColor(0x00000000);
+                    hsv.addView(ftv);
+                    LinearLayout.LayoutParams flp = Ui.matchWrap();
+                    flp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
+                    card.addView(hsv, flp);
+                } else {
+                    TextView ptv = Ui.tv(this, "", 13f, 0xFFD5DAE2);
+                    ptv.setLineSpacing(Ui.dp(this, 3), 1.45f);
+                    ptv.setTextIsSelectable(true);
+                    ptv.setText(RichText.of(part, 0xFFD5DAE2, this::openMathSheet));
+                    ptv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                    ptv.setHighlightColor(0x00000000);
+                    LinearLayout.LayoutParams plp = Ui.matchWrap();
+                    plp.setMargins(0, Ui.dp(this, 2), 0, Ui.dp(this, 4));
+                    card.addView(ptv, plp);
+                }
+            }
+            drawer.body.addView(card, clp);
+        }
 
         final String scrollKey = "guide_scroll_" + item.todoId;
         int savedY = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getInt(scrollKey, 0);

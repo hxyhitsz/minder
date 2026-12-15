@@ -42,6 +42,8 @@ public class LatexSpan extends ReplacementSpan {
         if (fm != null) {
             fm.ascent = -im.baseline;
             fm.descent = Math.max(1, im.bm.getHeight() - im.baseline);
+            fm.top = Math.min(fm.top, fm.ascent);
+            fm.bottom = Math.max(fm.bottom, fm.descent);
         }
         return im.bm.getWidth();
     }

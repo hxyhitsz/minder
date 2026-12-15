@@ -435,17 +435,20 @@ public class RichText {
         while (m.find()) {
             int s = m.start() - offset, e = m.end() - offset;
             if (s < 0 || e > sb.length()) continue;
-            sb.delete(e - 1, e);              // 去掉结尾标记
-            sb.delete(s, s + 1);              // 去掉开头标记
-            int end = e - 2;
+            int mark = code ? 1 : 2;
+            if (e - s <= mark * 2) continue;
+            sb.delete(e - mark, e);              // 去掉结尾标记
+            sb.delete(s, s + mark);              // 去掉开头标记
+            int end = e - mark * 2;
             if (code) {
                 sb.setSpan(new TypefaceSpan("monospace"), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new BackgroundColorSpan(CODE_BG), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new ForegroundColorSpan(CODE_FG), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
                 sb.setSpan(new StyleSpan(Typeface.BOLD), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ForegroundColorSpan(0xFFFFFFFF), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            offset += 2;
+            offset += mark * 2;
         }
     }
 
