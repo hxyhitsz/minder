@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <!-- BLE 麦克风需要 LE 射频；没有 LE 的手机也能装（退回手机麦） -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- BLE 扫描（Android 12+）；neverForLocation 让我们不用申请定位权限 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Android 11 及以下：经典蓝牙 + BLE 扫描都靠这两个 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <!-- Android 11 及以下扫描 BLE 必须有定位权限 -->
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 本地转录服务走 http://192.168.x.x:8765，需要允许明文流量 -->
+    <application
+        android:allowBackup="true"
+        android:label="AudioAgent"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.HelloWorld">
+
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:label="设置" />
+
+        <!-- 键盘避让靠 SystemBars 吃 IME inset 实现；adjustResize 在 edge-to-edge 下已失效，
+             混用会重复留白，所以这里不设 -->
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".CollectActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ViewHostActivity"
+            android:exported="false"
+            android:theme="@style/Theme.HelloWorld" />
+
+
+        <!-- 默认不对外暴露；仅 debug 构建通过 manifestPlaceholders 放开，供 tools/start_listen.sh 通过 adb 调试 -->
+        <service
+            android:name=".AudioService"
+            android:exported="${audioServiceExported}"
+            android:stopWithTask="false"
+            android:foregroundServiceType="connectedDevice|microphone" />
+
+        <!-- 板子 G5 键 → 抖音上/下滑。必须由用户在「设置 → 无障碍」里手动打开，
+             系统不允许 App 自己启用无障碍服务。 -->
+        <service
+            android:name=".RemoteKeyService"
+            android:exported="true"
+            android:label="@string/remote_key_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/remote_key_service" />
+        </service>
+
+        <receiver
+            android:name=".MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

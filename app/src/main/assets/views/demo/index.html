@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>今日概览</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 16px 40px;
+    background: #0f1115; color: #e8eaed;
+    font: 15px/1.5 -apple-system, "PingFang SC", "HarmonyOS Sans", system-ui, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: .3px; }
+  .sub { color: #8b93a1; font-size: 13px; margin-bottom: 18px; }
+  .card {
+    background: #171a21; border: 1px solid #232833; border-radius: 16px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 12px; color: #8b93a1; font-weight: 500; }
+  .ring-wrap { position: relative; height: 200px; }
+  .center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+  }
+  .center .v { font-size: 30px; font-weight: 600; }
+  .center .k { font-size: 12px; color: #8b93a1; margin-top: 2px; }
+  .row { display: flex; gap: 10px; }
+  .row .card { flex: 1; text-align: center; margin-bottom: 0; }
+  .row .n { font-size: 22px; font-weight: 600; }
+  .row .l { font-size: 12px; color: #8b93a1; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 8px 0; border-bottom: 1px solid #232833; font-size: 14px; }
+  .list li:last-child { border-bottom: none; }
+  .muted { color: #6b7280; font-size: 13px; }
+  .tag { font-size: 11px; color: #fbbf24; margin-left: 4px; }
+</style>
+</head>
+<body>
+  <h1>今日概览</h1>
+  <div class="sub" id="today">—</div>
+
+  <div class="card">
+    <h2>摄入 / 消耗</h2>
+    <div class="ring-wrap">
+      <canvas id="ring"></canvas>
+      <div class="center"><div class="v" id="net">0</div><div class="k">净 kcal</div></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card"><div class="n" id="in">0</div><div class="l">摄入 kcal</div></div>
+    <div class="card"><div class="n" id="out">0</div><div class="l">消耗 kcal</div></div>
+    <div class="card"><div class="n" id="cnt">0</div><div class="l">记录条数</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>最近 7 天</h2>
+    <canvas id="trend" height="140"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>最近的笔记</h2>
+    <ul class="list" id="notes"><li class="muted">加载中…</li></ul>
+  </div>
+
+  <div class="card">
+    <h2>待办</h2>
+    <ul class="list" id="todos"><li class="muted">加载中…</li></ul>
+  </div>
+
+<script src="file:///android_asset/lib/chart.umd.min.js"></script>
+<script>
+(function () {
+  function call(method, args) {
+    try {
+      var raw = window.__AudioAgent.call(method, JSON.stringify(args || {}));
+      var obj = JSON.parse(raw);
+      return obj && obj.ok ? obj.data : null;
+    } catch (e) { return null; }
+  }
+  var meta = call('meta');
+  if (!meta) {
+    document.body.innerHTML = '<p class="muted">数据桥不可用（请从 App 内打开视图）</p>';
+    return;
+  }
+  document.getElementById('today').textContent = meta.today + ' · 数据来自本机 SQLite';
+
+  var s = call('summary.today') || {in: 0, out: 0, net: 0, count: 0};
+  document.getElementById('net').textContent = s.net;
+  document.getElementById('in').textContent = s.in;
+  document.getElementById('out').textContent = s.out;
+  document.getElementById('cnt').textContent = s.count;
+
+  new Chart(document.getElementById('ring'), {
+    type: 'doughnut',
+    data: {
+      labels: ['摄入', '消耗'],
+      datasets: [{
+        data: [Math.max(s.in, 0.001), Math.max(s.out, 0.001)],
+        backgroundColor: ['#4f8cff', '#34d399'],
+        borderWidth: 0,
+        cutout: '76%'
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { color: '#8b93a1', boxWidth: 10 } } }
+    }
+  });
+
+  var days = call('ledger.daily', {days: 7}) || [];
+  new Chart(document.getElementById('trend'), {
+    type: 'bar',
+    data: {
+      labels: days.map(function (d) { return d.date.slice(5); }),
+      datasets: [
+        { label: '摄入', data: days.map(function (d) { return d.in; }), backgroundColor: '#4f8cff', borderRadius: 4 },
+        { label: '消耗', data: days.map(function (d) { return d.out; }), backgroundColor: '#34d399', borderRadius: 4 }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6b7280' } },
+        y: { grid: { color: '#232833' }, ticks: { color: '#6b7280' } }
+      },
+      plugins: { legend: { labels: { color: '#8b93a1', boxWidth: 10 } } }
+    }
+  });
+
+  var notes = call('notes.recent', {limit: 5}) || [];
+  var ul = document.getElementById('notes');
+  ul.innerHTML = notes.length ? notes.map(function (n) {
+    return '<li>' + (n.summary || n.text || '').replace(/[<>&]/g, '') + '</li>';
+  }).join('') : '<li class="muted">还没有笔记</li>';
+
+  var todos = call('todos.open') || [];
+  var ut = document.getElementById('todos');
+  ut.innerHTML = todos.length ? todos.map(function (t) {
+    return '<li>' + String(t).replace(/[<>&]/g, '') + '</li>';
+  }).join('') : '<li class="muted">没有待办</li>';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只为了 dispatchGesture：canPerformGestures 是硬性开关。
+     canRetrieveWindowContent 用来读前台包名，好判断"现在是不是抖音"，
+     拿不到这个权限就无法避免在别的 App 里误滑。 -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/remote_key_desc"
+    android:notificationTimeout="100" />

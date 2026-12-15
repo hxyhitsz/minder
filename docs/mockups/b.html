@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 34px 36px 40px; background: #0a0b0e;
+    font: 14px/1.5 -apple-system, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+    display: flex; gap: 34px; align-items: flex-start; color: #e8eaed;
+  }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .cap { font-size: 11px; letter-spacing: .18em; color: #6b7280; text-transform: uppercase; padding-left: 6px; }
+  .phone {
+    width: 390px; height: 844px; border-radius: 42px; overflow: hidden; position: relative;
+    background: #08090b; border: 1px solid #1a1c21; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .screen { position: absolute; inset: 0; padding: 0 26px 0; display: flex; flex-direction: column; }
+  .status { height: 44px; display: flex; align-items: center; justify-content: space-between;
+            font-size: 11px; color: #8b9099; letter-spacing: .05em; }
+  .dots { display: flex; gap: 4px; } .dots i { width: 3px; height: 3px; border-radius: 50%; background: #55595f; }
+
+  .eyebrow { font-size: 10px; letter-spacing: .28em; color: #6b7280; text-transform: uppercase; margin-top: 26px; }
+  .display { font-size: 52px; font-weight: 300; letter-spacing: -.035em; line-height: 1.02; margin-top: 12px; color: #f2f3f5; }
+  .display em { font-style: normal; color: #7f8896; }
+
+  .rule { height: 1px; background: #1c1f24; margin: 30px 0 0; }
+
+  .idx { margin-top: 6px; }
+  .idx .r { display: flex; align-items: baseline; gap: 14px; padding: 17px 0; border-bottom: 1px solid #17191e; }
+  .idx .n { font-size: 10px; color: #565c66; width: 18px; letter-spacing: .1em; }
+  .idx .t { font-size: 14px; color: #b7bdc7; flex: 1; }
+  .idx .v { font-size: 15px; font-weight: 400; color: #f2f3f5; letter-spacing: -.01em; }
+  .idx .v small { font-size: 10px; color: #6b7280; margin-left: 4px; }
+
+  .sub { font-size: 10px; letter-spacing: .24em; color: #6b7280; text-transform: uppercase; margin: 34px 0 6px; }
+
+  .item { padding: 15px 0; border-bottom: 1px solid #17191e; }
+  .item .a { display: flex; justify-content: space-between; align-items: baseline; }
+  .item .name { font-size: 14px; color: #e8eaed; }
+  .item .amt { font-size: 13px; color: #8b9099; }
+  .item .meta { font-size: 11px; color: #565c66; margin-top: 4px; letter-spacing: .04em; }
+
+  .foot { position: absolute; left: 26px; right: 26px; bottom: 26px;
+          display: flex; align-items: center; justify-content: space-between; }
+  .cmd { font-size: 13px; color: #4f545c; }
+  .cmd b { color: #b7bdc7; font-weight: 400; }
+  .rec { width: 46px; height: 46px; border-radius: 50%; border: 1px solid #2a2f38;
+         display: flex; align-items: center; justify-content: center; }
+  .rec span { width: 10px; height: 16px; border-radius: 5px; background: #d9dde4; }
+
+  /* create screen */
+  .hdr { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .hdr .x { font-size: 17px; color: #8b9099; }
+  .hdr .tag { font-size: 10px; letter-spacing: .22em; color: #6b7280; text-transform: uppercase; }
+
+  .ask { font-size: 23px; line-height: 1.38; font-weight: 300; letter-spacing: -.01em;
+         margin-top: 30px; color: #f2f3f5; }
+  .ask .cursor { display: inline-block; width: 2px; height: 24px; background: #4f8cff;
+                 vertical-align: -3px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0 } }
+
+  .stream { margin-top: 30px; border-top: 1px solid #17191e; padding-top: 16px; flex: 1; overflow: hidden; }
+  .stream .lb { font-size: 10px; letter-spacing: .22em; color: #6b7280; text-transform: uppercase;
+                display: flex; justify-content: space-between; }
+  .stream .lb span:last-child { color: #3f444c; letter-spacing: .08em; }
+  .stream pre { font: 11px/1.75 "SF Mono", Menlo, monospace; color: #6e7580; margin: 12px 0 0;
+                white-space: pre-wrap; word-break: break-word; }
+  .stream pre em { font-style: normal; color: #9aa2ad; }
+
+  .prev { margin-top: 22px; margin-bottom: 100px; border: 1px solid #17191e; border-radius: 3px;
+          padding: 16px; overflow: hidden; }
+  .prev .pl { font-size: 10px; letter-spacing: .22em; color: #4b515a; text-transform: uppercase; }
+  .prev .sk { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .prev .sk i { display: block; height: 8px; border-radius: 4px; background: #15171b; }
+  .prev .bar { display: flex; align-items: flex-end; gap: 7px; height: 62px; margin-top: 16px; }
+  .prev .bar b { flex: 1; background: #1e2a3d; border-radius: 2px; display: block; }
+
+  .bot { position: absolute; left: 26px; right: 26px; bottom: 26px; display: flex; align-items: center; gap: 12px; }
+  .btn { flex: 1; height: 50px; border-radius: 4px; background: #f2f3f5; color: #08090b;
+         display: flex; align-items: center; justify-content: center; font-size: 13px; letter-spacing: .06em; }
+  .ghost { height: 50px; padding: 0 18px; border: 1px solid #262b33; border-radius: 4px;
+           display: flex; align-items: center; font-size: 12px; color: #8b9099; letter-spacing: .06em; }
+</style></head>
+<body>
+
+<div class="col">
+  <div class="cap">B · 今日 · 暗色编辑体</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22 : 07</span><span class="dots"><i></i><i></i><i></i></span></div>
+
+    <div class="eyebrow">Thursday · 12.03</div>
+    <div class="display">今天<br><em>记了 1 条</em></div>
+    <div class="rule"></div>
+
+    <div class="idx">
+      <div class="r"><span class="n">01</span><span class="t">净摄入</span><span class="v">+800<small>kcal</small></span></div>
+      <div class="r"><span class="n">02</span><span class="t">摄入 / 消耗</span><span class="v">800 / 0</span></div>
+      <div class="r"><span class="n">03</span><span class="t">待办</span><span class="v">0<small>项</small></span></div>
+      <div class="r"><span class="n">04</span><span class="t">看板</span><span class="v">2<small>张</small></span></div>
+    </div>
+
+    <div class="sub">Latest</div>
+    <div class="item">
+      <div class="a"><span class="name">榴莲芒果蛋糕（半斤）</span><span class="amt">800 kcal</span></div>
+      <div class="meta">22:21 · 估算 · 来自一段 9 秒录音</div>
+    </div>
+    <div class="item">
+      <div class="a"><span class="name">问：半斤榴莲蛋糕热量多少</span><span class="amt">—</span></div>
+      <div class="meta">22:21 · 助手回答</div>
+    </div>
+
+    <div class="foot">
+      <div class="cmd">双击耳机开始，或 <b>在这里写</b></div>
+      <div class="rec"><span></span></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="col">
+  <div class="cap">B · 生成看板 · 写作感</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22 : 07</span><span class="dots"><i></i><i></i><i></i></span></div>
+
+    <div class="hdr"><span class="x">‹</span><span class="tag">New View</span><span class="x">⋯</span></div>
+
+    <div class="ask">按周统计蛋白质摄入，顶部放本周总量<span class="cursor"></span></div>
+
+    <div class="stream">
+      <div class="lb"><span>Thinking</span><span>6,286 tokens · 第 1/2 次</span></div>
+      <pre>用户要一个按周统计蛋白质的看板。数据接口里有 ledger.range，可以按 type 过滤。
+先算本周一的 0 点，再逐日累加 protein_g。
+顶部放总量和日均，下面七日柱状图，空白日用虚线占位。
+<em>注意不要用 top 命名元素。</em></pre>
+    </div>
+
+    <div class="prev">
+      <div class="pl">预览</div>
+      <div class="sk"><i style="width:64%"></i><i style="width:38%"></i><i style="width:86%"></i></div>
+      <div class="bar"><b style="height:52%"></b><b style="height:24%"></b><b style="height:70%"></b><b style="height:36%"></b><b style="height:58%"></b><b style="height:20%"></b><b style="height:44%"></b></div>
+    </div>
+
+    <div class="bot">
+      <div class="btn">生成</div>
+      <div class="ghost">不思考</div>
+    </div>
+  </div></div>
+</div>
+
+</body></html>

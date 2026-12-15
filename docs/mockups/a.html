@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 34px 36px 40px; background: #0a0b0e;
+    font: 14px/1.45 -apple-system, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+    display: flex; gap: 34px; align-items: flex-start; color: #e8eaed;
+  }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .cap { font-size: 11px; letter-spacing: .18em; color: #6b7280; text-transform: uppercase; padding-left: 6px; }
+  .phone {
+    width: 390px; height: 844px; border-radius: 42px; overflow: hidden; position: relative;
+    background: #0b0d10; border: 1px solid #1b1f27; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .screen { position: absolute; inset: 0; padding: 0 20px 0; display: flex; flex-direction: column; }
+  .status { height: 44px; display: flex; align-items: center; justify-content: space-between;
+            font-size: 12px; color: #c7ccd6; letter-spacing: .02em; padding: 0 4px; }
+  .dots { display: flex; gap: 4px; align-items: center; }
+  .dots i { width: 4px; height: 4px; border-radius: 50%; background: #6b7280; display: block; }
+
+  h1 { font-size: 26px; font-weight: 600; margin: 10px 0 2px; letter-spacing: -.01em; }
+  .date { font-size: 12px; color: #737b8c; letter-spacing: .08em; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .card { background: #13161c; border: 1px solid #1f242e; border-radius: 20px; padding: 15px 16px; }
+  .card .k { font-size: 11px; color: #78808f; letter-spacing: .06em; }
+  .card .v { font-size: 27px; font-weight: 600; margin-top: 6px; letter-spacing: -.02em; }
+  .card .v small { font-size: 12px; color: #78808f; font-weight: 500; margin-left: 4px; }
+  .card .s { font-size: 11px; color: #5f6776; margin-top: 4px; }
+  .wide { grid-column: span 2; }
+
+  .rec { background: linear-gradient(160deg, #17223a 0%, #12161f 62%); border: 1px solid #243356;
+         border-radius: 24px; padding: 18px; position: relative; overflow: hidden; }
+  .rec .t { font-size: 13px; color: #9fb0d0; }
+  .rec .b { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  .mic { width: 62px; height: 62px; border-radius: 50%; background: #4f8cff; display: flex;
+         align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(79,140,255,.45); }
+  .mic span { width: 12px; height: 20px; border-radius: 6px; background: #fff; position: relative; }
+  .mic span:after { content: ""; position: absolute; left: -7px; bottom: -9px; width: 26px; height: 14px;
+                    border: 2px solid #fff; border-top: none; border-radius: 0 0 14px 14px; }
+  .rec .h { font-size: 16px; font-weight: 600; }
+  .rec .p { font-size: 11px; color: #7f8ba3; margin-top: 3px; }
+  .wave { position: absolute; right: -10px; top: 46px; display: flex; gap: 3px; align-items: center; opacity: .5; }
+  .wave i { width: 3px; border-radius: 2px; background: #4f8cff; display: block; }
+
+  .row { display: flex; align-items: center; gap: 12px; }
+  .thumb { height: 72px; border-radius: 12px; background: #0f1218; border: 1px solid #232a36;
+           display: flex; align-items: flex-end; gap: 4px; padding: 10px; flex: 1; }
+  .thumb i { flex: 1; background: #2b4a7d; border-radius: 3px 3px 0 0; display: block; }
+  .thumb i.on { background: #4f8cff; }
+  .vt { font-size: 12px; color: #aeb6c4; margin-top: 10px; display: flex; justify-content: space-between; }
+  .vt b { font-weight: 500; color: #e8eaed; }
+
+  .nav { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px;
+         background: rgba(19,22,28,.92); border: 1px solid #262c37; border-radius: 999px;
+         display: flex; gap: 4px; padding: 6px; backdrop-filter: blur(12px); }
+  .nav a { font-size: 12px; color: #78808f; padding: 8px 15px; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+  .nav a.on { background: #232a36; color: #fff; }
+
+  /* dashboard screen */
+  .topbar { height: 44px; display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+  .topbar .back { font-size: 20px; color: #99a1ae; }
+  .topbar .ttl { font-size: 14px; color: #c7ccd6; }
+  .hero { margin-top: 18px; }
+  .hero .n { font-size: 54px; font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+  .hero .n small { font-size: 14px; color: #78808f; font-weight: 500; margin-left: 6px; }
+  .hero .l { font-size: 12px; color: #78808f; margin-top: 8px; letter-spacing: .06em; }
+  .stats { display: flex; gap: 10px; margin-top: 18px; }
+  .stat { flex: 1; background: #13161c; border: 1px solid #1f242e; border-radius: 14px; padding: 11px 12px; }
+  .stat .k { font-size: 10px; color: #78808f; letter-spacing: .06em; }
+  .stat .v { font-size: 16px; font-weight: 600; margin-top: 3px; }
+  .chart { margin-top: 22px; display: flex; align-items: flex-end; gap: 10px; height: 170px; }
+  .chart .c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .chart .b { width: 100%; border-radius: 6px 6px 2px 2px; background: #4f8cff; }
+  .chart .b.zero { background: #1e2531; height: 3px !important; }
+  .chart .x { font-size: 10px; color: #5f6776; margin-top: 8px; }
+  .chart .x.on { color: #4f8cff; }
+  .list { margin-top: 18px; }
+  .li { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0;
+        border-bottom: 1px solid #1a1f28; font-size: 13px; }
+  .li .r { color: #78808f; font-size: 11px; }
+  .li .amt { color: #e8eaed; font-weight: 500; }
+</style></head>
+<body>
+
+<div class="col">
+  <div class="cap">A · 今日 · Bento 控制台</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22:07</span><span class="dots"><i></i><i></i><i></i></span></div>
+    <h1>晚上好</h1>
+    <div class="date">2026-12-03 · 周四</div>
+
+    <div class="grid">
+      <div class="card wide rec">
+        <div class="t">WH-1000XM4 已连接</div>
+        <div class="b">
+          <div class="mic"><span></span></div>
+          <div>
+            <div class="h">待命中</div>
+            <div class="p">双击耳机，或按住下方按钮</div>
+          </div>
+        </div>
+        <div class="wave">
+          <i style="height:10px"></i><i style="height:22px"></i><i style="height:38px"></i>
+          <i style="height:26px"></i><i style="height:46px"></i><i style="height:18px"></i>
+          <i style="height:30px"></i><i style="height:12px"></i>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="k">今日净摄入</div>
+        <div class="v">+800<small>kcal</small></div>
+        <div class="s">摄入 800 · 消耗 0</div>
+      </div>
+      <div class="card">
+        <div class="k">今天记了</div>
+        <div class="v">1<small>条</small></div>
+        <div class="s">最后 22:21</div>
+      </div>
+
+      <div class="card wide" style="padding:14px 16px 16px">
+        <div class="k" style="margin-bottom:10px">我的看板</div>
+        <div class="row">
+          <div class="thumb">
+            <i style="height:12%"></i><i style="height:8%"></i><i style="height:10%"></i>
+            <i style="height:6%"></i><i style="height:9%"></i><i style="height:7%"></i>
+            <i class="on" style="height:64%"></i>
+          </div>
+          <div class="thumb">
+            <i class="on" style="height:44%"></i><i style="height:18%"></i><i class="on" style="height:30%"></i>
+            <i style="height:22%"></i>
+          </div>
+        </div>
+        <div class="vt"><b>热量收支</b><b>本周饮食</b></div>
+      </div>
+
+      <div class="card">
+        <div class="k">最近一条</div>
+        <div style="font-size:13px;margin-top:6px;line-height:1.35">榴莲芒果蛋糕<br><span style="color:#78808f">22:21 · 估算</span></div>
+      </div>
+      <div class="card">
+        <div class="k">待办</div>
+        <div class="v">0<small>项</small></div>
+        <div class="s">明天之前没有要做的事</div>
+      </div>
+    </div>
+
+    <div class="nav"><a class="on" href="#">今天</a><a href="#">看板</a><a href="#">待办</a><a href="#">设置</a></div>
+  </div></div>
+</div>
+
+<div class="col">
+  <div class="cap">A · 看板详情</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22:07</span><span class="dots"><i></i><i></i><i></i></span></div>
+    <div class="topbar"><span class="back">‹</span><span class="ttl">热量收支 · 近 7 天</span><span class="back">⋯</span></div>
+
+    <div class="hero">
+      <div class="n">+800<small>kcal 净</small></div>
+      <div class="l">本周累计 · 11-27 — 12-03</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">摄入</div><div class="v">800</div></div>
+      <div class="stat"><div class="k">消耗</div><div class="v">0</div></div>
+      <div class="stat"><div class="k">记录天数</div><div class="v">1</div></div>
+    </div>
+
+    <div class="chart">
+      <div class="c"><div class="b zero"></div><div class="x">27</div></div>
+      <div class="c"><div class="b zero"></div><div class="x">28</div></div>
+      <div class="c"><div class="b zero"></div><div class="x">29</div></div>
+      <div class="c"><div class="b zero"></div><div class="x">30</div></div>
+      <div class="c"><div class="b zero"></div><div class="x">01</div></div>
+      <div class="c"><div class="b zero"></div><div class="x">02</div></div>
+      <div class="c"><div class="b" style="height:78%"></div><div class="x on">03</div></div>
+    </div>
+
+    <div class="list">
+      <div class="li"><span>榴莲芒果蛋糕（半斤）</span><span class="amt">800 kcal</span></div>
+      <div class="li"><span class="r">22:21 · 估算 · 摄入</span><span></span></div>
+      <div class="li"><span>本周还没有别的记录</span><span class="r">—</span></div>
+    </div>
+  </div></div>
+</div>
+
+</body></html>

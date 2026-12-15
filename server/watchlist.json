@@ -1,0 +1,11 @@
+
+
+[
+  {"symbol": "QQQ", "name": "纳指100 ETF"},
+  {"symbol": "COIN", "name": "Coinbase"},
+  {"symbol": "^IXIC", "name": "纳斯达克"},
+  {"symbol": "^GSPC", "name": "标普500"},
+  {"symbol": "GOOG", "name": "谷歌"},
+  {"symbol": "NVDA", "name": "英伟达"},
+  {"symbol": "HKD=X", "name": "美元兑港元"}
+]

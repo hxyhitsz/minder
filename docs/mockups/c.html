@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 34px 36px 40px; background: #0a0b0e;
+    font: 14px/1.45 -apple-system, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+    display: flex; gap: 34px; align-items: flex-start; color: #e8eaed;
+  }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .cap { font-size: 11px; letter-spacing: .18em; color: #6b7280; text-transform: uppercase; padding-left: 6px; }
+  .phone {
+    width: 390px; height: 844px; border-radius: 42px; overflow: hidden; position: relative;
+    background: #0e1014; border: 1px solid #1b1f26; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .status { height: 44px; display: flex; align-items: center; justify-content: space-between;
+            font-size: 12px; color: #c7ccd6; padding: 0 22px; }
+  .dots { display: flex; gap: 4px; } .dots i { width: 4px; height: 4px; border-radius: 50%; background: #6b7280; }
+
+  .tabs { display: flex; gap: 8px; padding: 4px 20px 14px; }
+  .tabs a { font-size: 13px; color: #7b8290; text-decoration: none; padding: 7px 14px; border-radius: 999px; }
+  .tabs a.on { background: #1d222b; color: #fff; }
+
+  .body { flex: 1; overflow: hidden; padding: 0 20px; }
+
+  .hero { background: linear-gradient(160deg, #182338 0%, #12161d 70%); border: 1px solid #23304a;
+          border-radius: 22px; padding: 18px 18px 14px; position: relative; overflow: hidden; }
+  .hero .k { font-size: 11px; color: #8fa3c4; letter-spacing: .06em; }
+  .hero .n { font-size: 40px; font-weight: 600; letter-spacing: -.03em; margin-top: 8px; }
+  .hero .n small { font-size: 12px; color: #8fa3c4; font-weight: 500; margin-left: 5px; }
+  .hero .m { font-size: 11px; color: #6f7d94; margin-top: 6px; }
+  .spark { position: absolute; right: 14px; bottom: 12px; display: flex; align-items: flex-end; gap: 3px; opacity: .85; }
+  .spark i { width: 5px; border-radius: 2px; background: #4f8cff; display: block; }
+
+  .sect { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 2px 10px; }
+  .sect .h { font-size: 12px; color: #8891a0; letter-spacing: .08em; }
+  .sect .m { font-size: 11px; color: #5b6371; }
+
+  .rail { display: flex; gap: 12px; overflow: hidden; margin: 0 -20px; padding: 0 20px; }
+  .vcard { width: 208px; flex: 0 0 208px; background: #151920; border: 1px solid #212734;
+           border-radius: 18px; padding: 14px; }
+  .vcard .t { font-size: 13px; color: #dfe3ea; }
+  .vcard .d { font-size: 10px; color: #6c7482; margin-top: 3px; }
+  .vcard .g { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 12px; }
+  .vcard .g i { flex: 1; background: #26303f; border-radius: 2px; display: block; }
+  .vcard .g i.on { background: #4f8cff; }
+
+  .wcard { background: #151920; border: 1px solid #212734; border-radius: 18px; padding: 14px 16px; }
+  .wrow { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0;
+          border-bottom: 1px solid #1d222b; font-size: 13px; }
+  .wrow:last-child { border-bottom: none; padding-bottom: 2px; }
+  .wrow .r { font-size: 11px; color: #6c7482; }
+
+  .composer { position: absolute; left: 16px; right: 16px; bottom: 16px;
+              background: rgba(21,25,32,.94); border: 1px solid #262d3a; border-radius: 22px;
+              padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 10px;
+              backdrop-filter: blur(10px); }
+  .composer .ph { flex: 1; font-size: 13px; color: #6c7482; }
+  .mbtn { width: 40px; height: 40px; border-radius: 50%; background: #4f8cff; display: flex;
+          align-items: center; justify-content: center; }
+  .mbtn span { width: 9px; height: 15px; border-radius: 5px; background: #fff; }
+
+  /* command panel */
+  .scrim { position: absolute; inset: 0; background: rgba(6,7,9,.55); backdrop-filter: blur(2px); }
+  .sheet { position: absolute; left: 12px; right: 12px; bottom: 12px; top: 84px;
+           background: #12151b; border: 1px solid #232a36; border-radius: 26px; overflow: hidden;
+           display: flex; flex-direction: column; }
+  .sh { padding: 16px 18px 12px; border-bottom: 1px solid #1c222c; }
+  .sh .in { font-size: 15px; color: #e8eaed; }
+  .sh .in .cur { display: inline-block; width: 2px; height: 17px; background: #4f8cff; vertical-align: -3px; }
+  .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chip { font-size: 11px; color: #9aa3b2; border: 1px solid #262d3a; border-radius: 999px; padding: 6px 11px; }
+  .chip.on { background: #1b2433; border-color: #2f4a75; color: #b9cbea; }
+
+  .shl { padding: 8px 18px 4px; font-size: 10px; letter-spacing: .2em; color: #5b6371; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 18px; }
+  .row .ic { width: 30px; height: 30px; border-radius: 9px; background: #1b2129; border: 1px solid #262d3a;
+             display: flex; align-items: center; justify-content: center; font-size: 11px; color: #7b8290; }
+  .row .tx { flex: 1; }
+  .row .tx b { display: block; font-size: 13px; font-weight: 500; color: #dfe3ea; }
+  .row .tx s { display: block; font-size: 10px; color: #5b6371; text-decoration: none; margin-top: 2px; }
+  .row .mo { color: #4a515c; font-size: 16px; }
+  .row.sel { background: #171d26; }
+  .newrow { margin: 10px 14px; padding: 13px 16px; border: 1px dashed #2b3546; border-radius: 14px;
+            display: flex; align-items: center; gap: 10px; font-size: 13px; color: #9aa3b2; }
+  .newrow b { color: #6ea0ff; font-weight: 500; }
+</style></head>
+<body>
+
+<div class="col">
+  <div class="cap">C · 今日 · 命令面板 + 卡片流</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22:07</span><span class="dots"><i></i><i></i><i></i></span></div>
+    <div class="tabs"><a class="on" href="#">今天</a><a href="#">看板</a><a href="#">待办</a></div>
+
+    <div class="body">
+      <div class="hero">
+        <div class="k">今天净摄入</div>
+        <div class="n">+800<small>kcal</small></div>
+        <div class="m">摄入 800 · 消耗 0 · 1 条记录</div>
+        <div class="spark">
+          <i style="height:6px"></i><i style="height:4px"></i><i style="height:8px"></i>
+          <i style="height:5px"></i><i style="height:7px"></i><i style="height:4px"></i>
+          <i style="height:38px"></i>
+        </div>
+      </div>
+
+      <div class="sect"><span class="h">我的看板</span><span class="m">2 张 · 左滑</span></div>
+      <div class="rail">
+        <div class="vcard">
+          <div class="t">热量收支</div>
+          <div class="d">近 7 天 · 昨天更新</div>
+          <div class="g">
+            <i style="height:12%"></i><i style="height:8%"></i><i style="height:14%"></i>
+            <i style="height:6%"></i><i style="height:10%"></i><i style="height:7%"></i>
+            <i class="on" style="height:86%"></i>
+          </div>
+        </div>
+        <div class="vcard">
+          <div class="t">本周饮食</div>
+          <div class="d">按餐次分组</div>
+          <div class="g">
+            <i class="on" style="height:54%"></i><i style="height:20%"></i>
+            <i class="on" style="height:38%"></i><i style="height:26%"></i>
+            <i class="on" style="height:64%"></i><i style="height:18%"></i>
+            <i style="height:30%"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="sect"><span class="h">最近</span><span class="m">全部 ›</span></div>
+      <div class="wcard">
+        <div class="wrow"><span>榴莲芒果蛋糕（半斤）</span><span class="r">800 kcal</span></div>
+        <div class="wrow"><span>问：半斤榴莲蛋糕热量多少</span><span class="r">助手回答</span></div>
+        <div class="wrow"><span>今天还没有待办</span><span class="r">—</span></div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="ph">说点什么，或按住麦克风…</div>
+      <div class="mbtn"><span></span></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="col">
+  <div class="cap">C · 看板管理 = 命令面板</div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>22:07</span><span class="dots"><i></i><i></i><i></i></span></div>
+    <div class="scrim"></div>
+
+    <div class="sheet">
+      <div class="sh">
+        <div class="in">热量<span class="cur"></span></div>
+        <div class="chips">
+          <span class="chip on">看板</span><span class="chip">生成新的</span>
+          <span class="chip">这周</span><span class="chip">蛋白质</span><span class="chip">睡眠</span>
+        </div>
+      </div>
+
+      <div class="shl">我的看板</div>
+      <div class="row sel">
+        <div class="ic">图</div>
+        <div class="tx"><b>热量收支 · 近 7 天</b><s>gen-1203-2254 · 8.5 KB · 2 小时前</s></div>
+        <div class="mo">⋯</div>
+      </div>
+      <div class="row">
+        <div class="ic">图</div>
+        <div class="tx"><b>本周饮食与消耗</b><s>gen-1203-2246 · 6.2 KB · 昨天</s></div>
+        <div class="mo">⋯</div>
+      </div>
+      <div class="row">
+        <div class="ic">图</div>
+        <div class="tx"><b>待办与笔记</b><s>gen-1203-2256 · 4.8 KB · 今天 22:56</s></div>
+        <div class="mo">⋯</div>
+      </div>
+
+      <div class="row">
+        <div class="ic">单</div>
+        <div class="tx"><b>今天 · 热量收支</b><s>内置示例看板</s></div>
+        <div class="mo">›</div>
+      </div>
+
+      <div class="newrow"><b>＋</b><span>说一句「这周的蛋白质趋势」，生成一张新看板</span></div>
+
+      <div style="flex:1"></div>
+      <div style="padding:0 18px 16px;font-size:10px;color:#4d545f;letter-spacing:.06em">
+        长按卡片可以重命名 / 导出 HTML / 删除
+      </div>
+    </div>
+  </div></div>
+</div>
+
+</body></html>

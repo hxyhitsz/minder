@@ -1,0 +1,45 @@
+.gradle-home/
+build/
+app/build/
+.local/
+.gradle/
+*.iml
+.idea/
+local.properties
+
+# 本地签名密钥（保留本地覆盖安装用，不提交到公开仓库）
+.android/
+*.keystore
+*.jks
+
+# 构建产物与发布 APK（请通过 GitHub Releases 附件分发）
+releases/**/*.apk
+
+# 服务端运行时文件与本地密钥
+server/models/
+server/logs/
+server/tmp/
+server/.token
+server/.env
+
+# 端侧 ASR 大文件（用 tools/fetch_asr_assets.sh 获取）
+app/libs/*.aar
+build-assets/
+
+# 固件（ESP-IDF 生成的）
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# 原厂固件备份（回滚用，别提交）
+firmware/backup/
+
+# Mac 客户端虚拟环境
+firmware-ui/mac-client/.venv/
+firmware-ui/mac-client/*.wav
+
+# Python 字节码缓存
+__pycache__/
+*.pyc
