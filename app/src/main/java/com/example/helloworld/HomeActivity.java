@@ -1328,24 +1328,23 @@ public class HomeActivity extends Activity {
         return row;
     }
 
-    /** 全屏暗色题面阅读页（与「原文导读」同模板，不占主对话空间）。 */
+    /** 题面半屏底部抽屉（与子任务抽屉同款：下拉或点遮罩即可关闭，快速对照题面与对话）。 */
     private void openStatementSheet(String title, String statement) {
-        final UiSheet sheet = UiSheet.create(this);
-        sheet.fullscreen();
-        sheet.header.setVisibility(View.VISIBLE);
+        final UiSheet drawer = UiSheet.create(this);
+        drawer.header.setVisibility(View.VISIBLE);
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = Ui.tv(this, "\u2039", 22, Ui.ACCENT);
-        back.setPadding(0, 0, Ui.dp(this, 10), 0);
-        back.setOnClickListener(v -> sheet.dialog.dismiss());
-        head.addView(back);
-        TextView tvTitle = Ui.tv(this, title == null || title.isEmpty() ? "题面" : title, 16, Ui.TEXT);
+        TextView tvTitle = Ui.tv(this, title == null || title.isEmpty() ? "题面" : title, 15, Ui.TEXT);
         tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         tvTitle.setSingleLine(true);
         tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(tvTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sheet.header.addView(head, Ui.matchWrap());
-        sheet.header.addView(detailDivider());
+        TextView closeTv = Ui.tv(this, "完成", 12, Ui.ACCENT);
+        closeTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        closeTv.setOnClickListener(v -> drawer.dialog.dismiss());
+        head.addView(closeTv);
+        drawer.header.addView(head, Ui.matchWrap());
+        drawer.header.addView(detailDivider());
 
         TextView tv = Ui.tv(this, "", 13.5f, 0xFFD5DAE2);
         tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
@@ -1355,8 +1354,8 @@ public class HomeActivity extends Activity {
                 0xFFD5DAE2, this::openMathSheet));
         tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tv.setHighlightColor(0x00000000);
-        sheet.body.addView(tv, Ui.matchWrap());
-        sheet.show();
+        drawer.body.addView(tv, Ui.matchWrap());
+        drawer.show();
     }
 
     /** 子任务半屏底部抽屉：勾选、新增、长按删除，绝不挤压主对话。 */
