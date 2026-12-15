@@ -91,6 +91,8 @@ public class Composer {
         previewName = Ui.tv(activity, "已选图片", 11.5f, Ui.BODY);
         previewName.setPadding(Ui.dp(activity, 10), 0, Ui.dp(activity, 6), 0);
         previewRow.addView(previewName, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        previewThumb.setOnClickListener(v -> showFullImage());
+        previewName.setOnClickListener(v -> showFullImage());
 
         TextView clearImg = Ui.tv(activity, "×", 16, Ui.DIM);
         clearImg.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 4), Ui.dp(activity, 4), Ui.dp(activity, 4));
@@ -197,6 +199,51 @@ public class Composer {
         previewThumb.setImageDrawable(null);
         previewRow.setVisibility(View.GONE);
         refreshSendButton();
+    }
+
+    /** 点击已选图片缩略图时，全屏暗色灯箱放大预览原图。 */
+    private void showFullImage() {
+        if (selectedImage == null) return;
+        final android.app.Dialog dlg = new android.app.Dialog(activity,
+                android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout root = new FrameLayout(activity);
+        root.setBackgroundColor(0xEE0B0D10);
+
+        ImageView full = new ImageView(activity);
+        full.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream is = activity.getContentResolver().openInputStream(selectedImage)) {
+                if (is != null) BitmapFactory.decodeStream(is, null, bounds);
+            }
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            int sample = 1;
+            while (maxDim / sample > 2048) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            try (InputStream is = activity.getContentResolver().openInputStream(selectedImage)) {
+                Bitmap bm = is == null ? null : BitmapFactory.decodeStream(is, null, opts);
+                if (bm != null) full.setImageBitmap(bm);
+            }
+        } catch (Exception ignored) {
+        }
+        root.addView(full, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        TextView close = Ui.tv(activity, "×", 22, Ui.TEXT);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(Ui.circle(activity, 0x99222834));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                Ui.dp(activity, 40), Ui.dp(activity, 40));
+        clp.gravity = Gravity.TOP | Gravity.END;
+        clp.setMargins(0, Ui.dp(activity, 40), Ui.dp(activity, 18), 0);
+        root.addView(close, clp);
+
+        root.setOnClickListener(v -> dlg.dismiss());
+        close.setOnClickListener(v -> dlg.dismiss());
+        dlg.setContentView(root);
+        dlg.show();
     }
 
     /** 在 Dialog 里使用时，把录音浮层挂到 Dialog 的窗口上。 */

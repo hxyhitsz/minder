@@ -6895,17 +6895,26 @@ public class HomeActivity extends Activity {
             body.addView(guideRow, Ui.matchWrap());
         }
 
-        // ---- 题目：这条待办挂着一道题时，先摆题面和开场，点进来就能开练 ----
+        // ---- 题目：这条待办挂着一道题时，默认收起题面，点一下再展开，避免挤占下方对话 ----
         final AgentDb.ProblemRow prob = r.problemId > 0 ? db.problemById(r.problemId) : null;
         if (prob != null) {
             LinearLayout pHead = Ui.row(this);
             pHead.setGravity(Gravity.CENTER_VERTICAL);
             TextView pl = Ui.tv(this, "题目 · " + (prob.gname == null ? "" : prob.gname), 10.5f, Ui.DIM);
             pHead.addView(pl, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            pHead.addView(Ui.tv(this, "掌握 " + masteryLabel(prob.mastery), 10.5f,
-                    masteryColor(prob.mastery)));
+            TextView mTv = Ui.tv(this, "掌握 " + masteryLabel(prob.mastery), 10.5f,
+                    masteryColor(prob.mastery));
+            mTv.setPadding(0, 0, Ui.dp(this, 8), 0);
+            pHead.addView(mTv);
+
+            final boolean[] stmtOpen = {false};
+            final TextView stmtMore = Ui.tv(this, "题面 ▾", 11, Ui.ACCENT);
+            stmtMore.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
+            stmtMore.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+            pHead.addView(stmtMore);
+
             LinearLayout.LayoutParams plp = Ui.matchWrap();
-            plp.setMargins(0, Ui.dp(this, 12), 0, 0);
+            plp.setMargins(0, Ui.dp(this, 10), 0, 0);
             body.addView(pHead, plp);
 
             final TextView stmt = Ui.tv(this, "", 12, 0xFFD5DAE2);
@@ -6916,26 +6925,21 @@ public class HomeActivity extends Activity {
             stmt.setLineSpacing(Ui.dp(this, 2), 1.4f);
             stmt.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
             stmt.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
-            stmt.setMaxLines(5);
-            stmt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            stmt.setVisibility(View.GONE);
             LinearLayout.LayoutParams slp = Ui.matchWrap();
-            slp.setMargins(0, Ui.dp(this, 5), 0, 0);
+            slp.setMargins(0, Ui.dp(this, 6), 0, 0);
             body.addView(stmt, slp);
-            final boolean[] stmtOpen = {false};
-            TextView stmtMore = Ui.tv(this, "展开题面", 10.5f, Ui.ACCENT);
-            stmtMore.setPadding(0, Ui.dp(this, 6), 0, 0);
             stmtMore.setOnClickListener(v -> {
                 stmtOpen[0] = !stmtOpen[0];
-                stmt.setMaxLines(stmtOpen[0] ? 400 : 5);
-                stmt.setEllipsize(stmtOpen[0] ? null : android.text.TextUtils.TruncateAt.END);
-                stmtMore.setText(stmtOpen[0] ? "收起" : "展开题面");
+                stmt.setVisibility(stmtOpen[0] ? View.VISIBLE : View.GONE);
+                stmtMore.setText(stmtOpen[0] ? "收起 ▴" : "题面 ▾");
             });
-            body.addView(stmtMore);
         }
 
-        // ---- 子任务：全部在面板内编辑，不再弹二级窗口 ----
+        // ---- 子任务：支持折叠/展开，默认在条目较多时收起，避免遮挡下方主对话 ----
         final LinearLayout kidsBox = Ui.col(this);
         body.addView(kidsBox);
+        final boolean[] kidsOpen = {db.childrenOf(r.id).size() <= 2};
 
         final Runnable[] renderKids = new Runnable[1];
         renderKids[0] = () -> {
@@ -6943,9 +6947,26 @@ public class HomeActivity extends Activity {
             java.util.List<AgentDb.TodoRow> list = db.childrenOf(r.id);
             int doneN = 0;
             for (AgentDb.TodoRow k : list) if ("done".equals(k.status)) doneN++;
-            TextView label = Ui.tv(this, "子任务  " + doneN + "/" + list.size(), 11, Ui.DIM);
-            label.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 2));
-            kidsBox.addView(label);
+
+            LinearLayout kHead = Ui.row(this);
+            kHead.setGravity(Gravity.CENTER_VERTICAL);
+            kHead.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 4));
+            TextView label = Ui.tv(this, "子任务  " + doneN + "/" + list.size(), 11.5f, Ui.DIM);
+            kHead.addView(label, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView kToggle = Ui.tv(this, kidsOpen[0] ? "收起 ▴" : "展开 ▾", 11, Ui.ACCENT);
+            kToggle.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
+            kToggle.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+            kToggle.setOnClickListener(v -> {
+                kidsOpen[0] = !kidsOpen[0];
+                renderKids[0].run();
+            });
+            kHead.addView(kToggle);
+            kHead.setOnClickListener(v -> {
+                kidsOpen[0] = !kidsOpen[0];
+                renderKids[0].run();
+            });
+            kidsBox.addView(kHead, Ui.matchWrap());
+            if (!kidsOpen[0]) return;
 
             for (final AgentDb.TodoRow k : list) {
                 LinearLayout kr = Ui.row(this);
@@ -6991,7 +7012,7 @@ public class HomeActivity extends Activity {
         final ScrollView msgsScroll = new ScrollView(this);
         msgsScroll.setVerticalScrollBarEnabled(false);
         msgsScroll.addView(msgsBox);
-        final LinearLayout.LayoutParams msgsLp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 150));
+        final LinearLayout.LayoutParams msgsLp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 240));
         msgsLp.setMargins(0, Ui.dp(this, 4), 0, 0);
         sheet.footer.setVisibility(View.VISIBLE);
         sheet.footer.addView(msgsScroll, msgsLp);
