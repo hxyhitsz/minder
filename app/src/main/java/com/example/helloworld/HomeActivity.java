@@ -1274,6 +1274,159 @@ public class HomeActivity extends Activity {
         }
     }
 
+    /** 统一详情页工具栏轻描边按钮（可选前置状态小圆点）。 */
+    private LinearLayout detailToolBtn(String label, int dotColor, View.OnClickListener l) {
+        LinearLayout btn = Ui.row(this);
+        btn.setGravity(Gravity.CENTER_VERTICAL);
+        btn.setBackground(Ui.round(this, 10, 0xFF151920, 0xFF262D3B));
+        btn.setPadding(Ui.dp(this, 11), Ui.dp(this, 6), Ui.dp(this, 11), Ui.dp(this, 6));
+        if (dotColor != 0) {
+            View dot = new View(this);
+            dot.setBackground(Ui.circle(this, dotColor));
+            LinearLayout.LayoutParams dlp = Ui.lp(Ui.dp(this, 6), Ui.dp(this, 6));
+            dlp.setMarginEnd(Ui.dp(this, 6));
+            btn.addView(dot, dlp);
+        }
+        TextView tv = Ui.tv(this, label, 11.5f, 0xFFD5DAE2);
+        tv.setSingleLine(true);
+        btn.addView(tv);
+        btn.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(Ui.dp(this, 8));
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private View detailDivider() {
+        View v = new View(this);
+        v.setBackgroundColor(0xFF1F242E);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 1));
+        lp.setMargins(0, Ui.dp(this, 10), 0, Ui.dp(this, 6));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** 统一聊天气泡（LeetCode / LLM / To Do 三类详情页共用）。 */
+    private LinearLayout chatBubbleRow(boolean me, String text) {
+        int fg = me ? 0xFFEAF0F8 : 0xFFD5E4D9;
+        TextView t = Ui.tv(this, "", 12.5f, fg);
+        t.setText(RichText.of(TexText.prettify(text == null ? "" : text), fg, this::openMathSheet));
+        t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        t.setHighlightColor(0x00000000);
+        t.setLineSpacing(Ui.dp(this, 2), 1.3f);
+        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 9), Ui.dp(this, 12), Ui.dp(this, 9));
+        t.setBackground(Ui.round(this, 14, me ? 0xFF22304A : 0xFF1C2826,
+                me ? 0xFF33487A : 0xFF2A3A38));
+        LinearLayout.LayoutParams lp = Ui.matchWrap();
+        lp.setMargins(me ? Ui.dp(this, 40) : 0, Ui.dp(this, 5),
+                me ? 0 : Ui.dp(this, 40), 0);
+        LinearLayout row = Ui.row(this);
+        row.setGravity(me ? Gravity.END : Gravity.START);
+        row.addView(t, lp);
+        return row;
+    }
+
+    /** 全屏暗色题面阅读页（与「原文导读」同模板，不占主对话空间）。 */
+    private void openStatementSheet(String title, String statement) {
+        final UiSheet sheet = UiSheet.create(this);
+        sheet.fullscreen();
+        sheet.header.setVisibility(View.VISIBLE);
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = Ui.tv(this, "\u2039", 22, Ui.ACCENT);
+        back.setPadding(0, 0, Ui.dp(this, 10), 0);
+        back.setOnClickListener(v -> sheet.dialog.dismiss());
+        head.addView(back);
+        TextView tvTitle = Ui.tv(this, title == null || title.isEmpty() ? "题面" : title, 16, Ui.TEXT);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(tvTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sheet.header.addView(head, Ui.matchWrap());
+        sheet.header.addView(detailDivider());
+
+        TextView tv = Ui.tv(this, "", 13.5f, 0xFFD5DAE2);
+        tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
+        tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 16));
+        tv.setTextIsSelectable(true);
+        tv.setText(RichText.of(TexText.prettify(statement == null ? "" : statement),
+                0xFFD5DAE2, this::openMathSheet));
+        tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        tv.setHighlightColor(0x00000000);
+        sheet.body.addView(tv, Ui.matchWrap());
+        sheet.show();
+    }
+
+    /** 子任务半屏底部抽屉：勾选、新增、长按删除，绝不挤压主对话。 */
+    private void openSubtasksDrawer(final AgentDb.TodoRow r, final Runnable onChanged) {
+        final AgentDb db = AgentDb.get(this);
+        final UiSheet drawer = UiSheet.create(this);
+        drawer.header.setVisibility(View.VISIBLE);
+
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView titleTv = Ui.tv(this, "子任务", 15, Ui.TEXT);
+        titleTv.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(titleTv, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView closeTv = Ui.tv(this, "完成", 12, Ui.ACCENT);
+        closeTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        closeTv.setOnClickListener(v -> drawer.dialog.dismiss());
+        head.addView(closeTv);
+        drawer.header.addView(head, Ui.matchWrap());
+        drawer.header.addView(detailDivider());
+
+        final Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            drawer.body.removeAllViews();
+            java.util.List<AgentDb.TodoRow> list = db.childrenOf(r.id);
+            int doneN = 0;
+            for (AgentDb.TodoRow k : list) if ("done".equals(k.status)) doneN++;
+            titleTv.setText("子任务  " + doneN + "/" + list.size());
+
+            for (final AgentDb.TodoRow k : list) {
+                LinearLayout kr = Ui.row(this);
+                kr.setGravity(Gravity.CENTER_VERTICAL);
+                kr.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+                boolean isDone = "done".equals(k.status);
+                TextView kb = Ui.tv(this, isDone ? "☑" : "☐", 16, isDone ? Ui.GREEN : Ui.MUTED);
+                kb.setPadding(0, 0, Ui.dp(this, 10), 0);
+                kb.setOnClickListener(v -> {
+                    db.setTodoStatus(k.id, isDone ? "open" : "done");
+                    syncTodosUp();
+                    render[0].run();
+                });
+                kr.addView(kb);
+                int fg = isDone ? Ui.FAINT : 0xFFD5DAE2;
+                TextView kt = Ui.tv(this, "", 13, fg);
+                kt.setText(RichText.of(TexText.prettify(k.text == null ? "" : k.text), fg, this::openMathSheet));
+                kt.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                kt.setHighlightColor(0x00000000);
+                if (isDone) kt.setPaintFlags(kt.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+                kr.addView(kt, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                kr.setOnLongClickListener(v -> {
+                    confirm("删除子任务？", k.text, "删除", () -> {
+                        db.deleteTodo(k.id);
+                        syncTodosUp();
+                        render[0].run();
+                    });
+                    return true;
+                });
+                drawer.body.addView(kr, Ui.matchWrap());
+            }
+            drawer.body.addView(addSubtaskRow(r, db, () -> {
+                syncTodosUp();
+                render[0].run();
+            }));
+        };
+        render[0].run();
+        drawer.dialog.setOnDismissListener(d -> {
+            if (onChanged != null) onChanged.run();
+        });
+        drawer.show();
+    }
+
     private void openTodoNoteSheet(final AgentDb.TodoItem item) {
         final UiSheet sheet = UiSheet.create(this);
         sheet.fullscreen();
@@ -2150,55 +2303,20 @@ public class HomeActivity extends Activity {
         titleBox.addView(subView[0]);
         head.addView(titleBox, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // 题面折叠开关：题面固定在顶部 header，与下方苏格拉底对话区完全分离，互不遮挡
-        final boolean hasChat = AgentDb.get(this).messagesFor("problem_" + cur[0].id).size() > 1;
-        final boolean[] stmtExpanded = {!hasChat};
-        final TextView toggleStmt = Ui.tv(this, hasChat ? "展开题面 ▾" : "收起题面 ▴", 11.5f, Ui.ACCENT);
-        toggleStmt.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
-        toggleStmt.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-        head.addView(toggleStmt);
+        // 统一工具栏：题面以独立暗色阅读页打开，主对话区 100% 独占 sheet.body
         sheet.header.addView(head, Ui.matchWrap());
+        LinearLayout toolBar = Ui.row(this);
+        toolBar.setGravity(Gravity.CENTER_VERTICAL);
+        toolBar.setPadding(0, Ui.dp(this, 10), 0, 0);
+        toolBar.addView(detailToolBtn("查看题面", Ui.ACCENT,
+                v -> openStatementSheet(shortTitle(cur[0]), cur[0].statement)));
+        sheet.header.addView(toolBar, Ui.matchWrap());
+        sheet.header.addView(detailDivider());
 
-        // 题面独立滚动框（限高，且已有对话时默认收起，不遮挡下方对话视线）
-        final ScrollView stmtScroll = new ScrollView(this);
-        stmtScroll.setVerticalScrollBarEnabled(true);
-        stmtScroll.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
-        stmtScroll.setVisibility(stmtExpanded[0] ? View.VISIBLE : View.GONE);
-        final TextView stmtView = Ui.tv(this, "", 12.5f, 0xFFD5DAE2);
-        stmtView.setText(RichText.of(TexText.prettify(
-                        cur[0].statement == null ? "" : cur[0].statement),
-                0xFFD5DAE2, this::openMathSheet));
-        stmtView.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        stmtView.setHighlightColor(0x00000000);
-        stmtView.setLineSpacing(Ui.dp(this, 2), 1.4f);
-        stmtView.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        stmtScroll.addView(stmtView, Ui.matchWrap());
-        int maxStmtH = Math.max(Ui.dp(this, 110),
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.24f));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
-        stmtScroll.setLayoutParams(slp);
-        stmtScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or_, ob) -> {
-            if (b - t > maxStmtH) {
-                ViewGroup.LayoutParams p = stmtScroll.getLayoutParams();
-                if (p.height != maxStmtH) {
-                    p.height = maxStmtH;
-                    stmtScroll.setLayoutParams(p);
-                }
-            }
-        });
-        toggleStmt.setOnClickListener(v -> {
-            stmtExpanded[0] = !stmtExpanded[0];
-            stmtScroll.setVisibility(stmtExpanded[0] ? View.VISIBLE : View.GONE);
-            toggleStmt.setText(stmtExpanded[0] ? "收起题面 ▴" : "展开题面 ▾");
-        });
-        sheet.header.addView(stmtScroll);
-
-        // 对话区（独立滚动，不把顶部题面顶出屏幕）
+        // 对话区（100% 独占 sheet.body，不再与题面抢空间）
         final LinearLayout list = Ui.col(this);
         LinearLayout.LayoutParams llp = Ui.matchWrap();
-        llp.setMargins(0, Ui.dp(this, 4), 0, 0);
+        llp.setMargins(0, Ui.dp(this, 2), 0, Ui.dp(this, 8));
         sheet.body.addView(list, llp);
 
         final String[] chatKey = {"problem_" + cur[0].id};
@@ -2227,22 +2345,7 @@ public class HomeActivity extends Activity {
                     hi++;
                 }
                 String[] m = all.get(i);
-                boolean me = "user".equals(m[0]);
-                TextView t = Ui.tv(this, "", 12.5f, me ? 0xFFEAF0F8 : 0xFFD5E4D9);
-                t.setText(RichText.of(m[1], me ? 0xFFEAF0F8 : 0xFFD5E4D9, this::openMathSheet));
-                t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-                t.setHighlightColor(0x00000000);
-                t.setLineSpacing(Ui.dp(this, 1), 1.2f);
-                t.setPadding(Ui.dp(this, 12), Ui.dp(this, 9), Ui.dp(this, 12), Ui.dp(this, 9));
-                t.setBackground(Ui.round(this, 14, me ? 0xFF22304A : 0xFF1C2826,
-                        me ? 0xFF33487A : 0xFF2A3A38));
-                LinearLayout.LayoutParams lp = Ui.matchWrap();
-                lp.setMargins(me ? Ui.dp(this, 40) : 0, Ui.dp(this, 4),
-                        me ? 0 : Ui.dp(this, 40), 0);
-                LinearLayout row = Ui.row(this);
-                row.setGravity(me ? Gravity.END : Gravity.START);
-                row.addView(t, lp);
-                list.addView(row);
+                list.addView(chatBubbleRow("user".equals(m[0]), m[1]));
             }
             if (busy[0]) {
                 LinearLayout wait = Ui.row(this);
@@ -2270,12 +2373,9 @@ public class HomeActivity extends Activity {
             sheet.scrollToBottom();
         };
 
-        // 切到某道题（含初次打开）：更新标题/题面/对话键，空历史时补一句开场
+        // 切到某道题（含初次打开）：更新标题/对话键，空历史时补一句开场
         final Runnable loadProblem = () -> {
             subView[0].setText(shortTitle(cur[0]));
-            stmtView.setText(RichText.of(TexText.prettify(
-                            cur[0].statement == null ? "" : cur[0].statement),
-                    0xFFD5DAE2, this::openMathSheet));
             chatKey[0] = "problem_" + cur[0].id;
             AgentDb.get(this).dedupeMessages(chatKey[0]);
             if (AgentDb.get(this).messagesFor(chatKey[0]).isEmpty()) {
@@ -2385,6 +2485,8 @@ public class HomeActivity extends Activity {
                 unregisterReceiver(chatRx);
             } catch (Exception ignored) {
             }
+            reloadTodoCard();
+            rebuildDynamicStack();
         });
 
         Composer c = new Composer(this, "长按说话，或打字回答", new Composer.Host() {
@@ -6808,14 +6910,14 @@ public class HomeActivity extends Activity {
         return sb.length() == 0 ? "（无）" : sb.toString();
     }
 
-    /** 任务详情：统一用 UiSheet。 */
+    /** 任务详情：与 LeetCode / LLM 卡片共用同一套全屏模板（顶部固定栏 + 工具栏，主对话独占 sheet.body）。 */
     private void taskDetail(final AgentDb.TodoRow r) {
         final AgentDb db = AgentDb.get(this);
         final UiSheet sheet = UiSheet.create(this);
-        final LinearLayout body = sheet.body;
-        sheet.dialog.setOnDismissListener(d -> reloadTodoCard());
-        sheet.fullscreen();                       // 跟题目/大模型看板的详情一致
+        sheet.fullscreen();
+        sheet.header.setVisibility(View.VISIBLE);
 
+        // 1) 顶部标题 + 精简副标题
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = Ui.tv(this, "\u2039", 22, Ui.ACCENT);
@@ -6823,43 +6925,35 @@ public class HomeActivity extends Activity {
         back.setOnClickListener(v -> sheet.dialog.dismiss());
         head.addView(back);
         LinearLayout titleBox = Ui.col(this);
-        TextView title = Ui.tv(this, r.text, 17, Ui.TEXT);
+        TextView title = Ui.tv(this, r.text, 16.5f, Ui.TEXT);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
-        title.setLineSpacing(Ui.dp(this, 2), 1.25f);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(title);
-        head.addView(titleBox, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        body.addView(head, Ui.matchWrap());
 
-        StringBuilder meta = new StringBuilder();
-        if (!r.project.isEmpty()) meta.append(r.project);
+        StringBuilder sub = new StringBuilder();
+        if (!r.project.isEmpty()) sub.append(r.project);
         if (!r.due.isEmpty()) {
-            if (meta.length() > 0) meta.append(" · ");
-            meta.append("截止 ").append(r.due);
+            if (sub.length() > 0) sub.append(" · ");
+            sub.append("截止 ").append(r.due);
         }
-        TextView metaTv = Ui.tv(this, meta.length() == 0 ? "无清单 · 无日期" : meta.toString(), 11, Ui.DIM);
-        metaTv.setPadding(0, Ui.dp(this, 6), 0, 0);
-        body.addView(metaTv);
-
-        String cachedMeta = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
-                .getString("ctxmeta_" + r.id, "");
-        final TextView briefLine = Ui.tv(this,
-                briefOf(r.id).isEmpty() ? "Mac 上下文：未加载"
-                        : "Mac 上下文：已加载" + (cachedMeta.isEmpty() ? "" : "（" + cachedMeta + "）"),
-                10.5f, briefOf(r.id).isEmpty() ? Ui.DIM : Ui.GREEN);
-        briefLine.setPadding(0, Ui.dp(this, 6), 0, 0);
-        body.addView(briefLine);
-        // 用 Personal Agent 的上下文包（Mac 定时上传，手机本地匹配），不再逐任务请求
         String bundle = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                 .getString("ctx_bundle", "");
         if (!bundle.isEmpty()) {
             String[] parts = bundleSectionParts(bundle, r.text);
-            briefLine.setText("Personal Agent：已同步" + (parts[0].isEmpty() ? "（全局）" : "（" + parts[0] + "）"));
-            briefLine.setTextColor(Ui.GREEN);
+            if (sub.length() > 0) sub.append(" · ");
+            sub.append("已同步").append(parts[0].isEmpty() ? "" : "（" + parts[0] + "）");
         }
+        TextView subTv = Ui.tv(this, sub.length() == 0 ? "待办" : sub.toString(), 11.5f, Ui.DIM);
+        subTv.setSingleLine(true);
+        subTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        subTv.setPadding(0, Ui.dp(this, 2), 0, 0);
+        titleBox.addView(subTv);
+        head.addView(titleBox, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sheet.header.addView(head, Ui.matchWrap());
 
-        // ---- 电脑端导读 / 原文链接入口（可随时点开复盘再返回） ----
+        // 2) 统一工具栏（原文导读 / 子任务半屏抽屉 / 题面 / 打开原文）
+        final AgentDb.ProblemRow prob = r.problemId > 0 ? db.problemById(r.problemId) : null;
         AgentDb.TodoItem guideItem = null;
         AgentDb.TodoItem linkItem = null;
         for (AgentDb.TodoItem it : db.todoItems(r.id)) {
@@ -6869,154 +6963,50 @@ public class HomeActivity extends Activity {
                 linkItem = it;
             }
         }
-        if (guideItem != null || linkItem != null) {
-            LinearLayout guideRow = Ui.row(this);
-            guideRow.setGravity(Gravity.CENTER_VERTICAL);
-            guideRow.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
-            if (guideItem != null) {
-                final AgentDb.TodoItem g = guideItem;
-                TextView btn = Ui.tv(this, "原文导读", 12, Ui.ACCENT);
-                btn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.14f)));
-                btn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-                btn.setOnClickListener(v -> openTodoNoteSheet(g));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.setMarginEnd(Ui.dp(this, 8));
-                guideRow.addView(btn, lp);
+        final LinearLayout toolBar = Ui.row(this);
+        toolBar.setGravity(Gravity.CENTER_VERTICAL);
+        toolBar.setPadding(0, Ui.dp(this, 10), 0, 0);
+
+        final Runnable[] refreshToolBar = new Runnable[1];
+        final AgentDb.TodoItem finalGuide = guideItem;
+        final AgentDb.TodoItem finalLink = linkItem;
+        refreshToolBar[0] = () -> {
+            toolBar.removeAllViews();
+            if (finalGuide != null) {
+                toolBar.addView(detailToolBtn("原文导读", Ui.SYN_STR, v -> openTodoNoteSheet(finalGuide)));
             }
-            if (linkItem != null) {
-                final AgentDb.TodoItem lk = linkItem;
-                TextView btn = Ui.tv(this, "打开原文", 12, Ui.SYN_STR);
-                btn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.SYN_STR, 0.14f)));
-                btn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-                btn.setOnClickListener(v -> openTodoItem(lk));
-                guideRow.addView(btn);
-            }
-            body.addView(guideRow, Ui.matchWrap());
-        }
-
-        // ---- 题目：这条待办挂着一道题时，默认收起题面，点一下再展开，避免挤占下方对话 ----
-        final AgentDb.ProblemRow prob = r.problemId > 0 ? db.problemById(r.problemId) : null;
-        if (prob != null) {
-            LinearLayout pHead = Ui.row(this);
-            pHead.setGravity(Gravity.CENTER_VERTICAL);
-            TextView pl = Ui.tv(this, "题目 · " + (prob.gname == null ? "" : prob.gname), 10.5f, Ui.DIM);
-            pHead.addView(pl, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView mTv = Ui.tv(this, "掌握 " + masteryLabel(prob.mastery), 10.5f,
-                    masteryColor(prob.mastery));
-            mTv.setPadding(0, 0, Ui.dp(this, 8), 0);
-            pHead.addView(mTv);
-
-            final boolean[] stmtOpen = {false};
-            final TextView stmtMore = Ui.tv(this, "题面 ▾", 11, Ui.ACCENT);
-            stmtMore.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
-            stmtMore.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
-            pHead.addView(stmtMore);
-
-            LinearLayout.LayoutParams plp = Ui.matchWrap();
-            plp.setMargins(0, Ui.dp(this, 10), 0, 0);
-            body.addView(pHead, plp);
-
-            final TextView stmt = Ui.tv(this, "", 12, 0xFFD5DAE2);
-            stmt.setText(RichText.of(TexText.prettify(prob.statement == null ? "" : prob.statement),
-                    0xFFD5DAE2, this::openMathSheet));
-            stmt.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-            stmt.setHighlightColor(0x00000000);
-            stmt.setLineSpacing(Ui.dp(this, 2), 1.4f);
-            stmt.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-            stmt.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
-            stmt.setVisibility(View.GONE);
-            LinearLayout.LayoutParams slp = Ui.matchWrap();
-            slp.setMargins(0, Ui.dp(this, 6), 0, 0);
-            body.addView(stmt, slp);
-            stmtMore.setOnClickListener(v -> {
-                stmtOpen[0] = !stmtOpen[0];
-                stmt.setVisibility(stmtOpen[0] ? View.VISIBLE : View.GONE);
-                stmtMore.setText(stmtOpen[0] ? "收起 ▴" : "题面 ▾");
-            });
-        }
-
-        // ---- 子任务：支持折叠/展开，默认在条目较多时收起，避免遮挡下方主对话 ----
-        final LinearLayout kidsBox = Ui.col(this);
-        body.addView(kidsBox);
-        final boolean[] kidsOpen = {db.childrenOf(r.id).size() <= 2};
-
-        final Runnable[] renderKids = new Runnable[1];
-        renderKids[0] = () -> {
-            kidsBox.removeAllViews();
-            java.util.List<AgentDb.TodoRow> list = db.childrenOf(r.id);
+            java.util.List<AgentDb.TodoRow> kids = db.childrenOf(r.id);
             int doneN = 0;
-            for (AgentDb.TodoRow k : list) if ("done".equals(k.status)) doneN++;
-
-            LinearLayout kHead = Ui.row(this);
-            kHead.setGravity(Gravity.CENTER_VERTICAL);
-            kHead.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 4));
-            TextView label = Ui.tv(this, "子任务  " + doneN + "/" + list.size(), 11.5f, Ui.DIM);
-            kHead.addView(label, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView kToggle = Ui.tv(this, kidsOpen[0] ? "收起 ▴" : "展开 ▾", 11, Ui.ACCENT);
-            kToggle.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
-            kToggle.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
-            kToggle.setOnClickListener(v -> {
-                kidsOpen[0] = !kidsOpen[0];
-                renderKids[0].run();
-            });
-            kHead.addView(kToggle);
-            kHead.setOnClickListener(v -> {
-                kidsOpen[0] = !kidsOpen[0];
-                renderKids[0].run();
-            });
-            kidsBox.addView(kHead, Ui.matchWrap());
-            if (!kidsOpen[0]) return;
-
-            for (final AgentDb.TodoRow k : list) {
-                LinearLayout kr = Ui.row(this);
-                kr.setGravity(Gravity.CENTER_VERTICAL);
-                kr.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 7));
-                TextView kb = Ui.tv(this, "done".equals(k.status) ? "☑" : "☐", 15,
-                        "done".equals(k.status) ? Ui.GREEN : Ui.MUTED);
-                kb.setPadding(0, 0, Ui.dp(this, 10), 0);
-                kb.setOnClickListener(v -> {
-                    db.setTodoStatus(k.id, "done".equals(k.status) ? "open" : "done");
-                    renderKids[0].run();
-                });
-                kr.addView(kb);
-                TextView kt = Ui.tv(this, "", 13,
-                        "done".equals(k.status) ? Ui.FAINT : 0xFFD5DAE2);
-                kt.setText(RichText.of(TexText.prettify(k.text == null ? "" : k.text),
-                        "done".equals(k.status) ? Ui.FAINT : 0xFFD5DAE2, this::openMathSheet));
-                kt.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-                kt.setHighlightColor(0x00000000);
-                if ("done".equals(k.status)) {
-                    kt.setPaintFlags(kt.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-                }
-                kr.addView(kt, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                kr.setOnLongClickListener(v -> {
-                    confirm("删除子任务？", k.text, "删除", () -> {
-                        db.deleteTodo(k.id);
-                        syncTodosUp();
-                        renderKids[0].run();
-                    });
-                    return true;
-                });
-                kidsBox.addView(kr);
+            for (AgentDb.TodoRow k : kids) if ("done".equals(k.status)) doneN++;
+            String subLabel = kids.isEmpty() ? "子任务" : "子任务 " + doneN + "/" + kids.size();
+            toolBar.addView(detailToolBtn(subLabel, Ui.ACCENT,
+                    v -> openSubtasksDrawer(r, () -> {
+                        refreshToolBar[0].run();
+                        reloadTodoCard();
+                    })));
+            if (prob != null) {
+                toolBar.addView(detailToolBtn("查看题面", masteryColor(prob.mastery),
+                        v -> openStatementSheet(shortTitle(prob), prob.statement)));
             }
-            kidsBox.addView(addSubtaskRow(r, db, renderKids[0]));
+            if (finalLink != null) {
+                toolBar.addView(detailToolBtn("原文", 0, v -> openTodoItem(finalLink)));
+            }
         };
-        renderKids[0].run();
+        refreshToolBar[0].run();
+        android.widget.HorizontalScrollView toolScroll = new android.widget.HorizontalScrollView(this);
+        toolScroll.setHorizontalScrollBarEnabled(false);
+        toolScroll.addView(toolBar);
+        sheet.header.addView(toolScroll, Ui.matchWrap());
+        sheet.header.addView(detailDivider());
 
-        // 对话记录（最多显示最近 3 条）
-        // 挂题的待办直接用题目的会话：和看板里刷的是同一段对话、同一份掌握度
+        // 3) 主对话区 100% 独占 sheet.body（不再使用固定高度的 sheet.footer，彻底消除遮挡）
         final String chatKey = prob != null ? "problem_" + prob.id : "task_" + r.id;
-        AgentDb.get(this).dedupeMessages(chatKey);   // 清掉历史上重复的气泡
+        AgentDb.get(this).dedupeMessages(chatKey);
         final LinearLayout msgsBox = Ui.col(this);
-        final ScrollView msgsScroll = new ScrollView(this);
-        msgsScroll.setVerticalScrollBarEnabled(false);
-        msgsScroll.addView(msgsBox);
-        final LinearLayout.LayoutParams msgsLp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 240));
-        msgsLp.setMargins(0, Ui.dp(this, 4), 0, 0);
-        sheet.footer.setVisibility(View.VISIBLE);
-        sheet.footer.addView(msgsScroll, msgsLp);
-        final java.util.List<String[]> history = AgentDb.get(this).messagesFor(chatKey);
+        LinearLayout.LayoutParams mlp = Ui.matchWrap();
+        mlp.setMargins(0, Ui.dp(this, 2), 0, Ui.dp(this, 8));
+        sheet.body.addView(msgsBox, mlp);
+
         final boolean[] busy = {false};
         final String[] busyLabel = {"思考中"};
         final java.util.Set<String> selectedOpt = new java.util.HashSet<>();
@@ -7041,32 +7031,23 @@ public class HomeActivity extends Activity {
                         hi++;
                     }
                     String[] m = all.get(i);
-                    boolean me = "user".equals(m[0]);
-                    TextView t = Ui.tv(HomeActivity.this, "", 11.5f,
-                            me ? 0xFFCFE0FF : 0xFFD5DAE2);
-                    t.setText(RichText.of(TexText.prettify((me ? "你：" : "管家：") + m[1]),
-                            me ? 0xFFCFE0FF : 0xFFD5DAE2, HomeActivity.this::openMathSheet));
-                    t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-                    t.setHighlightColor(0x00000000);
-                    t.setLineSpacing(Ui.dp(HomeActivity.this, 2), 1.3f);
-                    t.setPadding(Ui.dp(HomeActivity.this, 10), Ui.dp(HomeActivity.this, 7),
-                            Ui.dp(HomeActivity.this, 10), Ui.dp(HomeActivity.this, 7));
-                    t.setBackground(Ui.round(HomeActivity.this, 10, me ? 0xFF1B2A3C : 0xFF141821));
-                    LinearLayout.LayoutParams lp = Ui.matchWrap();
-                    lp.setMargins(0, Ui.dp(HomeActivity.this, 4), 0, 0);
-                    msgsBox.addView(t, lp);
+                    msgsBox.addView(chatBubbleRow("user".equals(m[0]), m[1]));
                 }
                 if (busy[0]) {
-                    msgsBox.addView(Ui.thinking(HomeActivity.this, busyLabel[0]), Ui.matchWrap());
+                    LinearLayout wait = Ui.row(HomeActivity.this);
+                    wait.setGravity(Gravity.START);
+                    LinearLayout b = Ui.thinking(HomeActivity.this, busyLabel[0]);
+                    LinearLayout.LayoutParams wlp = Ui.matchWrap();
+                    wlp.setMargins(0, Ui.dp(HomeActivity.this, 4), Ui.dp(HomeActivity.this, 40), 0);
+                    wait.addView(b, wlp);
+                    msgsBox.addView(wait);
                 }
-                // 旧格式/无锚点批次兜底放末尾
                 for (; hi < hist.size(); hi++) {
                     @SuppressWarnings("unchecked")
                     java.util.List<String> batch = (java.util.List<String>) hist.get(hi).get("opts");
                     for (String o : batch)
                         msgsBox.addView(socraticOptionRow(o, false, true, null));
                 }
-                // 当前批次常驻渲染：等回复转圈也不把整批刷掉
                 if (prob != null) {
                     for (final String opt : loadSocraticOptions(chatKey)) {
                         msgsBox.addView(socraticOptionRow(opt, selectedOpt.contains(opt), false, v -> {
@@ -7075,8 +7056,17 @@ public class HomeActivity extends Activity {
                         }));
                     }
                 }
-                msgsScroll.post(() -> msgsScroll.fullScroll(View.FOCUS_DOWN));
-                msgsScroll.postDelayed(() -> msgsScroll.fullScroll(View.FOCUS_DOWN), 80);
+                if (all.isEmpty() && !busy[0]) {
+                    TextView tip = Ui.tv(HomeActivity.this,
+                            finalGuide != null
+                                    ? "可以先点上方「原文导读」了解脉络，或直接在下面提问。"
+                                    : "直接发文字、语音或图片，开始推进这条待办。",
+                            12.5f, Ui.DIM);
+                    tip.setPadding(Ui.dp(HomeActivity.this, 4), Ui.dp(HomeActivity.this, 16),
+                            Ui.dp(HomeActivity.this, 4), 0);
+                    msgsBox.addView(tip);
+                }
+                sheet.scrollToBottom();
             }
         };
         if (prob != null && AgentDb.get(this).messagesFor(chatKey).isEmpty()) {
@@ -7217,6 +7207,8 @@ public class HomeActivity extends Activity {
                 unregisterReceiver(chatRx);
             } catch (Exception ignored) {
             }
+            reloadTodoCard();
+            rebuildDynamicStack();
         });
 
         final Composer chatComposer = new Composer(this, "长按与苏格拉底进行对话", new Composer.Host() {
@@ -7273,7 +7265,7 @@ public class HomeActivity extends Activity {
         // 录音浮层要挂在 Dialog 窗口上，否则会被弹窗挡住
         sheet.dialog.setOnShowListener(d -> {
             chatComposer.setOverlayHost((ViewGroup) sheet.dialog.getWindow().getDecorView());
-            msgsScroll.postDelayed(() -> msgsScroll.fullScroll(View.FOCUS_DOWN), 80);
+            sheet.scrollToBottom();
         });
         // 正在打字时，点外面先收键盘，面板不关
         sheet.setTypingGuard(chatComposer::isTyping, chatComposer::blur);

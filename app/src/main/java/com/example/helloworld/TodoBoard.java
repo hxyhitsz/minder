@@ -84,11 +84,11 @@ public final class TodoBoard {
             card.addView(up);
         }
 
-        TextView title = Ui.tv(c, r.text, 16, Ui.TITLE);
+        TextView title = Ui.tv(c, r.text, 15, Ui.TITLE);
         title.setTypeface(null, Typeface.BOLD);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setPadding(0, Ui.dp(c, 8), 0, 0);
+        title.setPadding(0, Ui.dp(c, 10), 0, 0);
         card.addView(title);
 
         // 子任务进度
@@ -154,7 +154,7 @@ public final class TodoBoard {
             list.addView(more);
         }
 
-        // 添加材料 & 电脑端准备状态
+        // 添加材料 & 电脑端准备状态（统一暗色轻描边按钮，视觉克制）
         AgentDb.TodoItem preparedNote = null;
         for (AgentDb.TodoItem it : items) {
             if ("note".equals(it.kind) && "电脑端导读".equals(it.title)) {
@@ -165,16 +165,16 @@ public final class TodoBoard {
         LinearLayout chips = Ui.row(c);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         chips.setPadding(0, Ui.dp(c, 10), 0, 0);
-        chips.addView(chip(c, "＋ 链接", Ui.ACCENT, v -> tap.onAddLink(r.id)));
-        chips.addView(chip(c, "＋ 想法", Ui.SYN_STR, v -> tap.onAddNote(r.id)));
-        chips.addView(chip(c, "＋ 文件", Ui.AMBER, v -> tap.onAddFile(r.id)));
+        chips.addView(chip(c, "＋ 链接", 0xFFD5DAE2, 0, v -> tap.onAddLink(r.id)));
+        chips.addView(chip(c, "＋ 想法", 0xFFD5DAE2, 0, v -> tap.onAddNote(r.id)));
+        chips.addView(chip(c, "＋ 文件", 0xFFD5DAE2, 0, v -> tap.onAddFile(r.id)));
         if (preparedNote != null) {
             final AgentDb.TodoItem pn = preparedNote;
-            chips.addView(chip(c, "✓ 已准备", Ui.SYN_STR, v -> tap.onOpenItem(pn)));
+            chips.addView(chip(c, "✓ 导读", Ui.SYN_STR, Ui.SYN_STR, v -> tap.onOpenItem(pn)));
         } else if (preparing) {
-            chips.addView(chip(c, "⏳ 准备中", Ui.AMBER, v -> Notify.show(c, "正在准备中，请稍候")));
+            chips.addView(chip(c, "准备中", Ui.AMBER, Ui.AMBER, v -> Notify.show(c, "正在准备中，请稍候")));
         } else {
-            chips.addView(chip(c, "✦ 准备", Ui.ACCENT, v -> tap.onPrepareRemote(r)));
+            chips.addView(chip(c, "✦ 准备", Ui.ACCENT, Ui.ACCENT, v -> tap.onPrepareRemote(r)));
         }
         card.addView(chips, Ui.matchWrap());
         return card;
@@ -257,14 +257,16 @@ public final class TodoBoard {
         return tile;
     }
 
-    private static TextView chip(Activity c, String text, int color, View.OnClickListener l) {
+    private static TextView chip(Activity c, String text, int color, int accentBorder, View.OnClickListener l) {
         TextView t = Ui.tv(c, text, 11, color);
-        t.setBackground(Ui.round(c, 999, Ui.alpha(color, 0.12f)));
-        t.setPadding(Ui.dp(c, 10), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
+        int stroke = accentBorder != 0 ? Ui.alpha(accentBorder, 0.35f) : 0xFF262D3B;
+        int fill = accentBorder != 0 ? Ui.alpha(accentBorder, 0.10f) : 0xFF151920;
+        t.setBackground(Ui.round(c, 10, fill, stroke));
+        t.setPadding(Ui.dp(c, 9), Ui.dp(c, 5), Ui.dp(c, 9), Ui.dp(c, 5));
         t.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginEnd(Ui.dp(c, 8));
+        lp.setMarginEnd(Ui.dp(c, 6));
         t.setLayoutParams(lp);
         return t;
     }
