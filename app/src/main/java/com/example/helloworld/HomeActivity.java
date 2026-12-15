@@ -1591,50 +1591,44 @@ public class HomeActivity extends Activity {
         drawer.show();
     }
 
+    /** 原文导读 2/3 底部抽屉（与「查看题面」「子任务」完全统一，保留上次阅读滚动记忆点）。 */
     private void openTodoNoteSheet(final AgentDb.TodoItem item) {
-        final UiSheet sheet = UiSheet.create(this);
-        sheet.fullscreen();
-        sheet.header.setVisibility(View.VISIBLE);
+        final UiSheet drawer = UiSheet.create(this);
+        drawer.header.setVisibility(View.VISIBLE);
 
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, 0, 0, Ui.dp(this, 8));
-        TextView back = Ui.tv(this, "\u2039", 22, Ui.ACCENT);
-        back.setPadding(0, 0, Ui.dp(this, 10), 0);
-        back.setOnClickListener(v -> sheet.dialog.dismiss());
-        head.addView(back);
-
-        String title = (item.title == null || item.title.isEmpty()) ? "原文导读" : item.title;
-        TextView tvTitle = Ui.tv(this, title, 17, Ui.TEXT);
+        String title = (item.title == null || item.title.isEmpty() || "电脑端导读".equals(item.title))
+                ? "原文导读" : item.title;
+        TextView tvTitle = Ui.tv(this, title, 15, Ui.TEXT);
         tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(tvTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView studyBtn = Ui.tv(this, "✦ 开始带学", 12, Ui.ACCENT);
-        studyBtn.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.14f)));
-        studyBtn.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-        studyBtn.setOnClickListener(v -> {
-            sheet.dialog.dismiss();
-            AgentDb.TodoRow row = AgentDb.get(this).todoById(item.todoId);
-            if (row != null) taskDetail(row);
-        });
-        head.addView(studyBtn);
-        sheet.header.addView(head, Ui.matchWrap());
+        TextView closeTv = Ui.tv(this, "完成", 12, Ui.ACCENT);
+        closeTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        closeTv.setOnClickListener(v -> drawer.dialog.dismiss());
+        head.addView(closeTv);
+        drawer.header.addView(head, Ui.matchWrap());
+        drawer.header.addView(detailDivider());
 
         TextView tv = Ui.tv(this, "", 13.5f, Ui.BODY);
         tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
         tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 16));
         tv.setTextIsSelectable(true);
-        tv.setText(RichText.of(TexText.prettify(item.body == null ? "" : item.body),
+        tv.setText(RichText.statement(item.body == null ? "" : item.body,
                 Ui.BODY, this::openMathSheet));
         tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tv.setHighlightColor(0x00000000);
-        sheet.body.addView(tv, Ui.matchWrap());
+        drawer.body.addView(tv, Ui.matchWrap());
+
         final String scrollKey = "guide_scroll_" + item.todoId;
         int savedY = getSharedPreferences("audio_agent_options", MODE_PRIVATE).getInt(scrollKey, 0);
-        sheet.dialog.setOnDismissListener(d -> getSharedPreferences("audio_agent_options", MODE_PRIVATE)
-                .edit().putInt(scrollKey, sheet.getScrollY()).apply());
-        sheet.show();
-        if (savedY > 0) sheet.scrollToY(savedY);
+        drawer.dialog.setOnDismissListener(d -> getSharedPreferences("audio_agent_options", MODE_PRIVATE)
+                .edit().putInt(scrollKey, drawer.getScrollY()).apply());
+        drawer.show();
+        if (savedY > 0) drawer.scrollToY(savedY);
     }
 
     private void openTodoItem(AgentDb.TodoItem item) {
