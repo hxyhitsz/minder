@@ -1230,7 +1230,7 @@ public class HomeActivity extends Activity {
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(title)
                     .setView(sv)
-                    .setPositiveButton("追问", (d, w) -> {
+                    .setPositiveButton("✦ 开始带学", (d, w) -> {
                         AgentDb.TodoRow row = AgentDb.get(this).todoById(item.todoId);
                         if (row != null) taskDetail(row);
                     })
@@ -2048,6 +2048,7 @@ public class HomeActivity extends Activity {
         final String label = "leetcode".equals(track) ? "LeetCode" : "大语言模型";
 
         final UiSheet sheet = UiSheet.create(this);
+        sheet.header.setVisibility(View.VISIBLE);
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = Ui.tv(this, "‹", 22, Ui.ACCENT);
@@ -2061,9 +2062,19 @@ public class HomeActivity extends Activity {
         final TextView[] subView = {Ui.tv(this, shortTitle(cur[0]), 12, Ui.DIM)};
         titleBox.addView(subView[0]);
         head.addView(titleBox, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sheet.body.addView(head, Ui.matchWrap());
 
-        // 题面（完全展开，不折叠）
+        // 题面折叠开关：题面固定在顶部 header，与下方苏格拉底对话区完全分离，互不遮挡
+        final boolean[] stmtExpanded = {true};
+        final TextView toggleStmt = Ui.tv(this, "收起题面 ▴", 11.5f, Ui.ACCENT);
+        toggleStmt.setBackground(Ui.round(this, 999, Ui.alpha(Ui.ACCENT, 0.12f)));
+        toggleStmt.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        head.addView(toggleStmt);
+        sheet.header.addView(head, Ui.matchWrap());
+
+        // 题面独立滚动框（限高，不挤占下方对话视线）
+        final ScrollView stmtScroll = new ScrollView(this);
+        stmtScroll.setVerticalScrollBarEnabled(true);
+        stmtScroll.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
         final TextView stmtView = Ui.tv(this, "", 12.5f, 0xFFD5DAE2);
         stmtView.setText(RichText.of(TexText.prettify(
                         cur[0].statement == null ? "" : cur[0].statement),
@@ -2072,15 +2083,33 @@ public class HomeActivity extends Activity {
         stmtView.setHighlightColor(0x00000000);
         stmtView.setLineSpacing(Ui.dp(this, 2), 1.4f);
         stmtView.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        stmtView.setBackground(Ui.round(this, 12, 0xFF13161C, 0xFF212734));
-        LinearLayout.LayoutParams slp = Ui.matchWrap();
-        slp.setMargins(0, Ui.dp(this, 4), 0, 0);
-        sheet.body.addView(stmtView, slp);
+        stmtScroll.addView(stmtView, Ui.matchWrap());
+        int maxStmtH = Math.max(Ui.dp(this, 110),
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.24f));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        stmtScroll.setLayoutParams(slp);
+        stmtScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or_, ob) -> {
+            if (b - t > maxStmtH) {
+                ViewGroup.LayoutParams p = stmtScroll.getLayoutParams();
+                if (p.height != maxStmtH) {
+                    p.height = maxStmtH;
+                    stmtScroll.setLayoutParams(p);
+                }
+            }
+        });
+        toggleStmt.setOnClickListener(v -> {
+            stmtExpanded[0] = !stmtExpanded[0];
+            stmtScroll.setVisibility(stmtExpanded[0] ? View.VISIBLE : View.GONE);
+            toggleStmt.setText(stmtExpanded[0] ? "收起题面 ▴" : "展开题面 ▾");
+        });
+        sheet.header.addView(stmtScroll);
 
-        // 对话区（随内容长高，整体滚动）
+        // 对话区（独立滚动，不把顶部题面顶出屏幕）
         final LinearLayout list = Ui.col(this);
         LinearLayout.LayoutParams llp = Ui.matchWrap();
-        llp.setMargins(0, Ui.dp(this, 8), 0, 0);
+        llp.setMargins(0, Ui.dp(this, 4), 0, 0);
         sheet.body.addView(list, llp);
 
         final String[] chatKey = {"problem_" + cur[0].id};
@@ -6033,7 +6062,11 @@ public class HomeActivity extends Activity {
         row.addView(box);
 
         LinearLayout texts = Ui.col(this);
-        TextView t = Ui.tv(this, r.text, depth > 0 ? 12 : 13, isDone ? Ui.FAINT : 0xFFD5DAE2);
+        TextView t = Ui.tv(this, "", depth > 0 ? 12 : 13, isDone ? Ui.FAINT : 0xFFD5DAE2);
+        t.setText(RichText.of(TexText.prettify(r.text == null ? "" : r.text),
+                isDone ? Ui.FAINT : 0xFFD5DAE2, this::openMathSheet));
+        t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        t.setHighlightColor(0x00000000);
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (isDone) t.setPaintFlags(t.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
@@ -6777,8 +6810,12 @@ public class HomeActivity extends Activity {
                     renderKids[0].run();
                 });
                 kr.addView(kb);
-                TextView kt = Ui.tv(this, k.text, 13,
+                TextView kt = Ui.tv(this, "", 13,
                         "done".equals(k.status) ? Ui.FAINT : 0xFFD5DAE2);
+                kt.setText(RichText.of(TexText.prettify(k.text == null ? "" : k.text),
+                        "done".equals(k.status) ? Ui.FAINT : 0xFFD5DAE2, this::openMathSheet));
+                kt.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                kt.setHighlightColor(0x00000000);
                 if ("done".equals(k.status)) {
                     kt.setPaintFlags(kt.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
                 }

@@ -211,8 +211,16 @@ public final class TodoBoard {
             sub = it.mime == null || it.mime.isEmpty() ? "文件" : it.mime;
         }
         if (head == null || head.isEmpty()) head = "（空）";
-        TextView t = Ui.tv(c, head, 11.5f, Ui.BODY);
-        t.setSingleLine(true);
+        TextView t = Ui.tv(c, "", 11.5f, Ui.BODY);
+        boolean isGuide = "note".equals(it.kind) && "电脑端导读".equals(it.title);
+        if (isGuide) {
+            String preview = head.replaceAll("(?m)^#{1,4}\\s*", "").replace("\n\n", "\n").trim();
+            t.setText(RichText.of(TexText.prettify(preview), Ui.BODY));
+            t.setMaxLines(4);
+        } else {
+            t.setText(RichText.of(TexText.prettify(head), Ui.BODY));
+            t.setSingleLine(true);
+        }
         t.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(t);
         TextView s = Ui.tv(c, sub, 10, Ui.DIM);

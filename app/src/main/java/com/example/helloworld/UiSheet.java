@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 public class UiSheet {
 
     public final Dialog dialog;
+    public final LinearLayout header;    // 顶部固定区（不随 body 滚走）
     public final LinearLayout body;      // 内容区（已包在 ScrollView 里）
     public final LinearLayout actions;   // 底部操作区
     public final LinearLayout footer;     // 内容与操作之间的区域（比如对话）
@@ -60,6 +61,10 @@ public class UiSheet {
         handle.setBackground(Ui.round(a, 3, 0xFF424B5A));
         handleZone.addView(handle, Ui.lp(Ui.dp(a, 44), Ui.dp(a, 5)));
         card.addView(handleZone, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 22)));
+
+        header = Ui.col(a);
+        header.setVisibility(View.GONE);
+        card.addView(header, Ui.matchWrap());
 
         body = Ui.col(a);
         scroller = new ScrollView(a);
@@ -143,6 +148,18 @@ public class UiSheet {
         card.setLayoutParams(lp);
         card.setOnClickListener(null);   // 不再“点内容就收起”
         card.setClickable(false);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            final int side = Ui.dp(activity, 18);
+            final int baseTop = Ui.dp(activity, 14);
+            final int baseBot = Ui.dp(activity, 18);
+            frame.setOnApplyWindowInsetsListener((v, ins) -> {
+                android.graphics.Insets bars = ins.getInsets(android.view.WindowInsets.Type.systemBars());
+                android.graphics.Insets ime = ins.getInsets(android.view.WindowInsets.Type.ime());
+                card.setPadding(side, Math.max(baseTop, bars.top + Ui.dp(activity, 6)),
+                        side, Math.max(baseBot, Math.max(bars.bottom, ime.bottom) + Ui.dp(activity, 8)));
+                return ins;
+            });
+        }
     }
 
     public void show() {
