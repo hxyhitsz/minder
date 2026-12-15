@@ -44,11 +44,12 @@ import java.util.List;
  * - 底部一条输入框：打字或说话都从这里进（文字 → ChatActivity 生成看板）。
  */
 public class HomeActivity extends Activity {
-    private static final int TAB_TODAY = 0, TAB_AGENT = 1, TAB_VIEWS = 2, TAB_REC = 3;
+    private static final int TAB_TODAY = 0, TAB_TODOS = 1, TAB_AGENT = 2, TAB_VIEWS = 3, TAB_REC = 4;
     private static final int REQ_PERMISSIONS = 101;
     private static final int REQ_EXPORT = 303;
 
-    private final TextView[] tabViews = new TextView[4];
+    private final TextView[] tabViews = new TextView[5];
+    private int todosFilter = 0;   // 0=进行中 1=已完成 2=全部
     private LinearLayout content;
     private LinearLayout composer;
     private Composer homeComposer;
@@ -685,7 +686,7 @@ public class HomeActivity extends Activity {
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 10));
-        String[] names = {"今天", "Agent", "收藏", "录音"};
+        String[] names = {"今天", "待办", "Agent", "收藏", "录音"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView t = Ui.tab(this, names[i], i == tab);
@@ -754,6 +755,14 @@ public class HomeActivity extends Activity {
     /** 首页提交：@agent 派活；带链接的走文章抓取；否则记成文字笔记。 */
     private void submitComposer(String text) {
         if (text.isEmpty()) return;
+        // 待办页：直接新建一条待办并自动上看板
+        if (tab == TAB_TODOS && !text.startsWith("@")) {
+            AgentDb.get(this).addTodo(text.trim(), "收件箱", "", 0, "open");
+            syncTodosUp();
+            Notify.show(this, "已添加待办");
+            switchTab(TAB_TODOS);
+            return;
+        }
         // 收藏页：链接 -> 归档；纯文字 -> 就地筛选
         if (tab == TAB_VIEWS && !text.startsWith("@")) {
             if (text.matches("(?s).*https?://\\S+.*")) {
@@ -882,21 +891,25 @@ public class HomeActivity extends Activity {
             savedScroll = 0;
         }
         tab = t;
-        String[] names = {"今天", "Agent", "收藏", "录音"};
+        String[] names = {"今天", "待办", "Agent", "收藏", "录音"};
         for (int i = 0; i < tabViews.length; i++) {
             Tab(tabViews[i], names[i], i == t);
         }
-        composer.setVisibility(t == TAB_TODAY || t == TAB_AGENT || t == TAB_VIEWS
+        composer.setVisibility(t == TAB_TODAY || t == TAB_TODOS || t == TAB_AGENT || t == TAB_VIEWS
                 ? View.VISIBLE : View.GONE);
         if (homeComposer != null) {
             homeComposer.setHint(t == TAB_VIEWS
                     ? "粘贴链接收藏，或输入关键词筛选"
+                    : t == TAB_TODOS ? "输入一条新 To Do，直接上看板"
                     : t == TAB_AGENT ? "跟 Super Agent 说一句"
                     : "长按进行对话，或 @Agent 派个活");
         }
         content.removeAllViews();
         View page;
         switch (t) {
+            case TAB_TODOS:
+                page = buildTodosPage();
+                break;
             case TAB_AGENT:
                 page = buildAgentPage();
                 break;
@@ -1328,6 +1341,158 @@ public class HomeActivity extends Activity {
         return row;
     }
 
+    /** 「待办」Tab：集中查看所有 To Do，支持按状态筛选、勾选、以及一键「恢复看板 / 撤下看板」。 */
+    private View buildTodosPage() {
+        final AgentDb db = AgentDb.get(this);
+        LinearLayout root = Ui.col(this);
+
+        // 顶部筛选胶囊
+        LinearLayout bar = Ui.row(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 10));
+        String[] filters = {"进行中", "已完成", "全部"};
+        for (int i = 0; i < filters.length; i++) {
+            final int fi = i;
+            boolean on = todosFilter == i;
+            TextView pill = Ui.tv(this, filters[i], 11.5f, on ? Ui.TEXT : Ui.DIM);
+            pill.setBackground(Ui.round(this, 999, on ? 0xFF1D222B : 0xFF13161C,
+                    on ? 0xFF303845 : 0xFF1F242E));
+            pill.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
+            pill.setOnClickListener(v -> {
+                todosFilter = fi;
+                switchTab(TAB_TODOS);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(Ui.dp(this, 8));
+            bar.addView(pill, lp);
+        }
+        root.addView(bar, Ui.matchWrap());
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout list = Ui.col(this);
+        sv.addView(list, Ui.matchWrap());
+        root.addView(sv, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        java.util.Set<String> headers = new java.util.HashSet<>(java.util.Arrays.asList(
+                "生活类待办", "工作类待办", "健康类待办", "面试类待办"));
+        java.util.Set<String> gone = dismissedToday();
+        java.util.List<AgentDb.TodoRow> rows = new java.util.ArrayList<>();
+        for (AgentDb.TodoRow r : db.mainTasks(200)) {
+            if (headers.contains(r.text)) {
+                // 分类头下的子任务也一并展示
+                for (AgentDb.TodoRow k : db.childrenOf(r.id)) rows.add(k);
+            } else {
+                rows.add(r);
+            }
+        }
+
+        int shown = 0;
+        for (final AgentDb.TodoRow r : rows) {
+            final boolean isDone = "done".equals(r.status);
+            if (todosFilter == 0 && isDone) continue;
+            if (todosFilter == 1 && !isDone) continue;
+            shown++;
+
+            LinearLayout card = Ui.row(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setBackground(Ui.round(this, 14, Ui.CARD, Ui.STROKE));
+            card.setPadding(Ui.dp(this, 12), Ui.dp(this, 11), Ui.dp(this, 12), Ui.dp(this, 11));
+            LinearLayout.LayoutParams clp = Ui.matchWrap();
+            clp.setMargins(0, 0, 0, Ui.dp(this, 8));
+
+            TextView box = Ui.tv(this, isDone ? "☑" : "☐", 17, isDone ? Ui.GREEN : Ui.MUTED);
+            box.setPadding(0, 0, Ui.dp(this, 10), 0);
+            box.setOnClickListener(v -> {
+                db.setTodoStatusDeep(r.id, isDone ? "open" : "done");
+                syncTodosUp();
+                switchTab(TAB_TODOS);
+            });
+            card.addView(box);
+
+            LinearLayout mid = Ui.col(this);
+            int fg = isDone ? Ui.FAINT : 0xFFE6EAF0;
+            TextView title = Ui.tv(this, "", 13.5f, fg);
+            title.setText(RichText.of(TexText.prettify(r.text == null ? "" : r.text), fg, this::openMathSheet));
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (isDone) title.setPaintFlags(title.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            mid.addView(title);
+
+            java.util.List<AgentDb.TodoRow> kids = db.childrenOf(r.id);
+            boolean hasGuide = false;
+            for (AgentDb.TodoItem it : db.todoItems(r.id)) {
+                if ("note".equals(it.kind) && "电脑端导读".equals(it.title)) {
+                    hasGuide = true;
+                    break;
+                }
+            }
+            StringBuilder meta = new StringBuilder();
+            if (!kids.isEmpty()) {
+                int kd = 0;
+                for (AgentDb.TodoRow k : kids) if ("done".equals(k.status)) kd++;
+                meta.append(kd).append("/").append(kids.size()).append(" 子任务");
+            }
+            if (!r.due.isEmpty()) {
+                if (meta.length() > 0) meta.append(" · ");
+                meta.append(r.due.length() >= 10 ? r.due.substring(5) : r.due);
+            }
+            if (hasGuide) {
+                if (meta.length() > 0) meta.append(" · ");
+                meta.append("有导读");
+            }
+            if (meta.length() > 0) {
+                TextView mTv = Ui.tv(this, meta.toString(), 10.5f, hasGuide ? Ui.SYN_STR : Ui.DIM);
+                mTv.setPadding(0, Ui.dp(this, 3), 0, 0);
+                mid.addView(mTv);
+            }
+            card.addView(mid, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            // 恢复/撤下看板按钮
+            final boolean onBoard = !isDone && !gone.contains("t:" + r.id) && (r.board || r.parentId > 0);
+            TextView boardBtn = Ui.tv(this, onBoard ? "已在看板" : "恢复看板", 11,
+                    onBoard ? Ui.DIM : Ui.ACCENT);
+            boardBtn.setBackground(Ui.round(this, 10,
+                    onBoard ? 0xFF151920 : Ui.alpha(Ui.ACCENT, 0.12f),
+                    onBoard ? 0xFF262D3B : Ui.alpha(Ui.ACCENT, 0.35f)));
+            boardBtn.setPadding(Ui.dp(this, 9), Ui.dp(this, 5), Ui.dp(this, 9), Ui.dp(this, 5));
+            boardBtn.setOnClickListener(v -> {
+                if (onBoard) {
+                    db.setTodoBoard(r.id, false);
+                    setDismissed("t:" + r.id, true);
+                    Notify.show(this, "已从看板移出");
+                } else {
+                    if (isDone) db.setTodoStatus(r.id, "open");
+                    db.setTodoBoard(r.id, true);
+                    setDismissed("t:" + r.id, false);
+                    Notify.show(this, "已恢复到首页看板");
+                }
+                syncTodosUp();
+                switchTab(TAB_TODOS);
+            });
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMarginStart(Ui.dp(this, 8));
+            card.addView(boardBtn, blp);
+
+            card.setOnClickListener(v -> taskDetail(r));
+            card.setOnLongClickListener(v -> {
+                confirm("删除待办？", r.text, "删除", () -> {
+                    db.deleteTodo(r.id);
+                    syncTodosUp();
+                    switchTab(TAB_TODOS);
+                });
+                return true;
+            });
+            list.addView(card, clp);
+        }
+        if (shown == 0) {
+            list.addView(emptyState("这里还没有待办", "在底部输入框写一句，就会直接加入并上看板"));
+        }
+        return root;
+    }
+
     /** 题面半屏底部抽屉（与子任务抽屉同款：下拉或点遮罩即可关闭，快速对照题面与对话）。 */
     private void openStatementSheet(String title, String statement) {
         final UiSheet drawer = UiSheet.create(this);
@@ -1350,7 +1515,7 @@ public class HomeActivity extends Activity {
         tv.setLineSpacing(Ui.dp(this, 3), 1.45f);
         tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 16));
         tv.setTextIsSelectable(true);
-        tv.setText(RichText.of(TexText.prettify(statement == null ? "" : statement),
+        tv.setText(RichText.statement(statement == null ? "" : statement,
                 0xFFD5DAE2, this::openMathSheet));
         tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tv.setHighlightColor(0x00000000);

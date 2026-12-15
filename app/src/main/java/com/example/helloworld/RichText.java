@@ -50,6 +50,15 @@ public class RichText {
 
     /** 渲染一段可能带 Markdown 的文本；带公式时点了会回调。 */
     public static CharSequence of(String src, int baseColor, MathTap tap) {
+        return of(src, baseColor, tap, false);
+    }
+
+    /** 题面专用渲染：除了 $...$，还会把裸露的 ^{...} / _{...} / ^x / _x 排成真上下标。 */
+    public static CharSequence statement(String src, int baseColor, MathTap tap) {
+        return of(TexText.bare(src), baseColor, tap, true);
+    }
+
+    private static CharSequence of(String src, int baseColor, MathTap tap, boolean bareSupSub) {
         SpannableStringBuilder out = new SpannableStringBuilder();
         if (src == null) return out;
         // 模型偶尔用 \( \) / \[ \] 写公式，统一成 $ / $$ 再解析
@@ -85,8 +94,65 @@ public class RichText {
                     }, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             } else {
-                out.append(renderMarkdown(parts[i], baseColor, tap));
+                SpannableStringBuilder seg = renderMarkdown(parts[i], baseColor, tap);
+                out.append(bareSupSub ? applyBareSupSub(seg) : seg);
             }
+        }
+        return out;
+    }
+
+    /** 把裸露的 ^{...}/_{...}/^x/_x 转为 Android SuperscriptSpan/SubscriptSpan，避免显示原始 ASCII ^/_。 */
+    private static CharSequence applyBareSupSub(SpannableStringBuilder src) {
+        String s = src.toString();
+        if (s.indexOf('^') < 0 && s.indexOf('_') < 0) return src;
+        SpannableStringBuilder out = new SpannableStringBuilder();
+        for (int i = 0; i < src.length(); i++) {
+            char c = src.charAt(i);
+            if ((c == '^' || c == '_') && i + 1 < src.length()) {
+                boolean sup = (c == '^');
+                int start = i + 1;
+                if (start < src.length() && src.charAt(start) == ' ') start++;
+                if (start < src.length() && src.charAt(start) == '{') {
+                    int depth = 0, end = -1;
+                    for (int j = start; j < src.length(); j++) {
+                        char ch = src.charAt(j);
+                        if (ch == '{') depth++;
+                        else if (ch == '}' && --depth == 0) { end = j; break; }
+                    }
+                    if (end > start) {
+                        int os = out.length();
+                        out.append(src, start + 1, end);
+                        int oe = out.length();
+                        out.setSpan(sup ? new android.text.style.SuperscriptSpan()
+                                        : new android.text.style.SubscriptSpan(),
+                                os, oe, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        out.setSpan(new RelativeSizeSpan(0.75f),
+                                os, oe, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        i = end;
+                        continue;
+                    }
+                } else if (start < src.length()) {
+                    // 单个或短标识符（如 s_i, z_ij, R^n），排除 d_model 这类多字符英文单词
+                    int end = start;
+                    while (end < src.length() && (Character.isLetterOrDigit(src.charAt(end))
+                            || src.charAt(end) == '\'' || src.charAt(end) == 'ᵀ')) {
+                        end++;
+                    }
+                    if (end > start && (end - start) <= 3) {
+                        int os = out.length();
+                        out.append(src, start, end);
+                        int oe = out.length();
+                        out.setSpan(sup ? new android.text.style.SuperscriptSpan()
+                                        : new android.text.style.SubscriptSpan(),
+                                os, oe, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        out.setSpan(new RelativeSizeSpan(0.75f),
+                                os, oe, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        i = end - 1;
+                        continue;
+                    }
+                }
+            }
+            out.append(src, i, i + 1);
         }
         return out;
     }
