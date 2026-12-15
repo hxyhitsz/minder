@@ -38,6 +38,8 @@ class RelayClient:
     def __init__(self, base_url, token):
         self.base = base_url.rstrip("/")
         self.token = token
+        # 默认直连中转站，避免 macOS 系统代理接管后返回 502
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def request(self, path, payload=None, timeout=20):
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
@@ -46,7 +48,7 @@ class RelayClient:
             headers["Content-Type"] = "application/json; charset=utf-8"
         req = urllib.request.Request(self.base + path, data=data, headers=headers,
                                      method="POST" if data is not None else "GET")
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with self._opener.open(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
 
 
