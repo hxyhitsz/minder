@@ -7492,7 +7492,9 @@ public class HomeActivity extends Activity {
         });
         LinearLayout.LayoutParams clp = Ui.matchWrap();
         clp.setMargins(0, Ui.dp(this, 8), 0, 0);
+        sheet.footer.setVisibility(View.VISIBLE);
         sheet.footer.addView(chatComposer.bar, clp);
+        sheet.actions.setVisibility(View.GONE);
         // 录音浮层要挂在 Dialog 窗口上，否则会被弹窗挡住
         sheet.dialog.setOnShowListener(d -> {
             chatComposer.setOverlayHost((ViewGroup) sheet.dialog.getWindow().getDecorView());

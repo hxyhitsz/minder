@@ -8,6 +8,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -30,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -83,6 +89,8 @@ class DeckState {
     var dx by mutableFloatStateOf(0f)    // 横向拖拽位移（px）
     var enter by mutableFloatStateOf(0f) // 进入弹簧：1=刚就位（偏下偏小），0=回正
     var active by mutableFloatStateOf(0f) // 拖动激活权重：1=手指按住正在拖，0=静止
+    var scrubbing by mutableStateOf(false) // 右侧滑轨拖拽中
+    var scrubFrac by mutableFloatStateOf(0f) // 滑轨当前纵向比例 0..1
 }
 
 /** 给 Java 侧用的单 int 回调。 */
@@ -110,7 +118,7 @@ object DeckMotionConfig {
     /** 邻卡弧面最大倾角（度） */
     const val MAX_NEIGHBOR_TILT = 18f
     /** 看板垂直间隙（dp） */
-    const val CARD_SPACING_DP = 18f
+    const val CARD_SPACING_DP = 4f
     /** 相机距离（dp），越小透视汇聚越强 */
     const val CAMERA_DISTANCE_DP = 1300f
     /** fractional pos → motionWeight 斜率：静止整数位=0，拖动/惯性小数位→1 */
@@ -140,13 +148,16 @@ class DeckView(context: Context) : FrameLayout(context) {
     private var downY = 0f
     private var startPos = 0f
     private var lastIdx = -1
-    private var axis = 0                     // 0 未定 / 1 横 / 2 竖
+    private var axis = 0                     // 0 未定 / 1 横 / 2 竖 / 3 右侧滑轨
+    private var inRail = false
+    internal var scrubTargetPos = 0f
     private var tracking = false
     private var tracker: VelocityTracker? = null
     private var anim: ValueAnimator? = null
 
     private val slop = 6f * resources.displayMetrics.density
     private val peekPx = 10f * resources.displayMetrics.density
+    private val railHitPx = 30f * resources.displayMetrics.density
 
     private var undoBar: View? = null
 
@@ -303,8 +314,9 @@ class DeckView(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 startPos = state.pos
                 axis = 0
+                inRail = width > 0 && ev.x >= width - railHitPx && cards.size > 1
                 tracking = false
-                blockTabSwipe(cardAt(currentIndex())?.dismissible == true)
+                blockTabSwipe(inRail || cardAt(currentIndex())?.dismissible == true)
                 if (tracker == null) tracker = VelocityTracker.obtain()
                 tracker?.clear()
                 tracker?.addMovement(ev)
@@ -314,6 +326,10 @@ class DeckView(context: Context) : FrameLayout(context) {
                 if (tracking) return true
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
+                if (inRail && dy > slop * 0.35f && dy >= dx * 0.8f && cards.size > 1) {
+                    startRailScrub(ev.y)
+                    return true
+                }
                 if (dy > slop && dy > dx * 1.1f && cards.size > 1) {
                     axis = 2
                     tracking = true
@@ -332,11 +348,42 @@ class DeckView(context: Context) : FrameLayout(context) {
         return false
     }
 
+    private fun startRailScrub(y: Float) {
+        cancelAnim()
+        val n = cards.size
+        if (n > 1) {
+            state.pos = ((state.pos % n) + n) % n
+        }
+        axis = 3
+        tracking = true
+        state.scrubbing = true
+        state.active = 1f
+        updateRailScrub(y)
+    }
+
+    private fun updateRailScrub(y: Float) {
+        val n = cards.size
+        if (n <= 1 || height <= 0) return
+        val top = height * 0.14f
+        val span = (height * 0.72f).coerceAtLeast(1f)
+        val frac = ((y - top) / span).coerceIn(0f, 1f)
+        state.scrubFrac = frac
+        scrubTargetPos = frac * (n - 1)
+    }
+
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         tracker?.addMovement(ev)
         when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (inRail) {
+                    startRailScrub(ev.y)
+                    return true
+                }
+            }
             MotionEvent.ACTION_MOVE -> {
-                if (axis == 2) {
+                if (axis == 3) {
+                    updateRailScrub(ev.y)
+                } else if (axis == 2) {
                     val step = (height - peekPx).coerceAtLeast(1f)
                     // 环形看板：pos 可以无限往下/往上，渲染时按取模折叠
                     state.pos = startPos - (ev.y - downY) / step
@@ -351,8 +398,15 @@ class DeckView(context: Context) : FrameLayout(context) {
                 val vy = tracker?.yVelocity ?: 0f
                 tracker?.clear()
                 tracking = false
-                state.active = 0f
-                if (axis == 2) settleVertical(vy) else if (axis == 1) settleHorizontal(vx)
+                inRail = false
+                if (axis == 3) {
+                    state.scrubbing = false
+                    val target = scrubTargetPos.roundToInt().coerceIn(0, maxOf(0, cards.size - 1)).toFloat()
+                    animateTo(state.pos, target) { notifyIndex() }
+                } else {
+                    state.active = 0f
+                    if (axis == 2) settleVertical(vy) else if (axis == 1) settleHorizontal(vx)
+                }
                 axis = 0
                 blockTabSwipe(false)
                 return true
@@ -553,6 +607,11 @@ private fun DeckContent(deck: DeckView) {
     val st = deck.state
     val dens = LocalDensity.current
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val dragZoom by animateFloatAsState(
+        targetValue = if (st.active > 0.5f) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "deckZoom"
+    )
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -604,13 +663,13 @@ private fun DeckContent(deck: DeckView) {
                         // motionWeight：手指一按住拖动立刻=1（弧面激活），
                         // 惯性/落定由位置小数位接力，静止=0（平整克制）
                         val posFrac = abs(p - kotlin.math.round(p)) * DeckMotionConfig.MOTION_RISE
-                        val motionWeight = maxOf(posFrac, st.active).coerceIn(0f, 1f)
+                        val motionWeight = maxOf(posFrac, st.active, dragZoom).coerceIn(0f, 1f)
                         // 静止层叠：邻卡只露一条窄边，层层错开在当前卡上下缘；
-                        // 拖动时按 motionWeight 滑入滚轨位置
+                        // 拖动时按 motionWeight 滑入滚轨位置，整体先微缩以同时看清上下卡片
                         val layerK = floor(absD).toInt() + 1
                         val peekStrip = with(dens) { 5.dp.toPx() }
                         val yRest = if (d < 0f) sign(d) * layerK * peekStrip else 0f
-                        val yDrag = stepDown * sign(d) * eased
+                        val yDrag = stepDown * 0.80f * sign(d) * eased
                         val y = yRest + (yDrag - yRest) * motionWeight
                         val away = min(absD, 1f)
                         val focused = absD < 0.5f
@@ -622,23 +681,24 @@ private fun DeckContent(deck: DeckView) {
                         val neighborTilt = -(if (d < 0f) -1f else 1f) * away *
                                 DeckMotionConfig.MAX_NEIGHBOR_TILT * motionWeight
                         val rotX = if (focused) focusTilt else neighborTilt
-                        // 纵深缩放：静止按层轻微缩小，拖动时远离中心的卡再缩小
+                        // 纵深缩放：滚动时先将当前卡及邻卡整体缩小（约 0.86x），松手选中后弹簧放大回 1.0x
+                        val zoomOut = 1f - 0.14f * dragZoom
                         val scaleRest = 1f - 0.035f * layerK
-                        val scaleDrag = 1f - 0.12f * absD * motionWeight
+                        val scaleDrag = (1f - 0.12f * absD * motionWeight) * zoomOut
                         val scale = scaleRest + (scaleDrag - scaleRest) * motionWeight
                         // 进入弹簧：焦点卡从偏下 24dp、小 4% 回正
                         val enter = st.enter
                         val enterY = if (focused) enter * with(dens) { 24.dp.toPx() } else 0f
                         val enterScale = if (focused) 1f - 0.04f * enter else 1f
                         val shade = 1f - 0.16f * away
-                        // 邻卡渐显：静止上方只露 5dp 细边（不露标题），拖动激活再淡入滚轨
+                        // 邻卡渐显：静止上方只露 5dp 细边（不露标题），拖动/微缩时直接淡出上下邻卡
                         val restFade = when {
                             focused -> 1f
                             d < 0f -> 0.55f.pow(layerK)
                             else -> 0f
                         }
-                        val neighborFade = ((nearInt - 0.02f) / 0.18f).coerceIn(0f, 1f) *
-                                (0.9f * motionWeight)
+                        val neighborFade = maxOf(((nearInt - 0.02f) / 0.18f).coerceIn(0f, 1f), dragZoom * 0.9f) *
+                                (0.92f * motionWeight)
                         val cardAlpha = if (focused) 1f else shade * retreat * maxOf(restFade, neighborFade)
                         val boxAlpha = 1f
                         val z = 2f - abs(d)
@@ -718,22 +778,42 @@ private fun DeckContent(deck: DeckView) {
                 }
         }
 
-        // ---- 右侧独立指示器 ----
+        // ---- 右侧独立指示器（支持上下拖拽快切 + 3D 滚轮连动）----
         val n2 = deck.cards.size
+        LaunchedEffect(st.scrubbing) {
+            if (!st.scrubbing) return@LaunchedEffect
+            var lastTickIdx = deck.currentIndex()
+            while (st.scrubbing) {
+                withFrameNanos {
+                    val diff = deck.scrubTargetPos - st.pos
+                    if (abs(diff) < 0.002f) {
+                        st.pos = deck.scrubTargetPos
+                    } else {
+                        st.pos += diff * 0.28f
+                    }
+                    val cur = deck.currentIndex()
+                    if (cur != lastTickIdx) {
+                        lastTickIdx = cur
+                        deck.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                }
+            }
+        }
         if (n2 > 1) {
+            val curIdx = (((st.pos.roundToInt() % n2) + n2) % n2) + 1
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .width(16.dp)
+                    .width(24.dp)
                     .fillMaxHeight()
                     .graphicsLayer { translationX = 0f },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(Modifier.fillMaxHeight(0.72f).width(16.dp)) {
+                Canvas(Modifier.fillMaxHeight(0.72f).width(24.dp)) {
                     val p2 = deck.state.pos
-                    val dotW = 4.dp.toPx()
+                    val dotW = if (st.scrubbing) 5.dp.toPx() else 4.dp.toPx()
                     val minH = 4.dp.toPx()
-                    val maxH = 14.dp.toPx()
+                    val maxH = if (st.scrubbing) 18.dp.toPx() else 14.dp.toPx()
                     val gap = 5.dp.toPx()
                     val pw = ((p2 % n2) + n2) % n2
                     fun wgtOf(i: Int): Float {
@@ -745,6 +825,14 @@ private fun DeckContent(deck: DeckView) {
                     val total = heights.sum() + gap * (n2 - 1)
                     var y = (this.size.height - total) / 2f
                     val cx = this.size.width / 2f
+                    if (st.scrubbing) {
+                        drawRoundRect(
+                            color = Color(0x227FA3E0),
+                            topLeft = Offset(cx - 7.dp.toPx(), 0f),
+                            size = Size(14.dp.toPx(), this.size.height),
+                            cornerRadius = CornerRadius(7.dp.toPx())
+                        )
+                    }
                     heights.forEachIndexed { i, hh ->
                         drawRoundRect(
                             color = lerp(Color(0xFF39414F), Color(0xFF7FA3E0), wgtOf(i)),
@@ -754,6 +842,31 @@ private fun DeckContent(deck: DeckView) {
                         )
                         y += hh + gap
                     }
+                }
+            }
+            if (st.scrubbing && size.height > 0) {
+                val bubbleYDp = with(dens) {
+                    val topPx = size.height * 0.14f
+                    val spanPx = size.height * 0.72f
+                    (topPx + st.scrubFrac * spanPx - 14.dp.toPx()).coerceIn(8f, size.height - 32.dp.toPx()).toDp()
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp)
+                        .offset(y = bubbleYDp)
+                        .background(Color(0xE61F293A), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFF5A85D6), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    BasicText(
+                        text = "$curIdx / $n2",
+                        style = TextStyle(
+                            color = Color(0xFFEEF2F8),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
                 }
             }
         }
