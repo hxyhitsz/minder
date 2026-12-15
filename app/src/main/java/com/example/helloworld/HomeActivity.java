@@ -7042,8 +7042,12 @@ public class HomeActivity extends Activity {
                     }
                     String[] m = all.get(i);
                     boolean me = "user".equals(m[0]);
-                    TextView t = Ui.tv(HomeActivity.this, (me ? "你：" : "管家：") + m[1], 11.5f,
+                    TextView t = Ui.tv(HomeActivity.this, "", 11.5f,
                             me ? 0xFFCFE0FF : 0xFFD5DAE2);
+                    t.setText(RichText.of(TexText.prettify((me ? "你：" : "管家：") + m[1]),
+                            me ? 0xFFCFE0FF : 0xFFD5DAE2, HomeActivity.this::openMathSheet));
+                    t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                    t.setHighlightColor(0x00000000);
                     t.setLineSpacing(Ui.dp(HomeActivity.this, 2), 1.3f);
                     t.setPadding(Ui.dp(HomeActivity.this, 10), Ui.dp(HomeActivity.this, 7),
                             Ui.dp(HomeActivity.this, 10), Ui.dp(HomeActivity.this, 7));
@@ -7136,20 +7140,37 @@ public class HomeActivity extends Activity {
                     LlmClient.tagFeature = "socratic";
                     LlmClient.tagProject = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                             .getString("ctxmeta_" + r.id, "").replace("匹配 ", "").trim();
-                    String sys = "你是用户的私人教练，用苏格拉底式提问帮他推进任务。"
-                            + "规则：一次只问一个最关键的问题；先复述你理解的现状和进度；不要长篇大论；不要替他做决定。"
-                            + "只输出给你的话（1-3 句）。";
+                    String sys = "你是用户的私人学习管家（Minder）。"
+                            + "规则：1) 如果用户在问具体概念、公式或要求直接给答案，必须先直接、清晰、准确地回答（公式一律用 $...$ 包裹，如 $y = \\sigma(Wx + b)$），禁止绕圈子反问；"
+                            + "2) 若问题脱离当前任务本身（比如单独问基础概念），直接按独立问题回答即可，不要强行硬扯回任务；"
+                            + "3) 在直接回答完后，仅在有助于推进任务时附带最多 1 句简短追问。";
                     String bundleNow = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                             .getString("ctx_bundle", "");
                     String[] parts = bundleSectionParts(bundleNow, r.text);
                     String brief = parts[1].isEmpty() ? briefOf(r.id) : parts[0] + "\n" + parts[1];
                     String prof = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
                             .getString("ctx_profile", "");
-                    String user = "任务：" + r.text
+                    StringBuilder guideCtx = new StringBuilder();
+                    for (AgentDb.TodoItem it : db.todoItems(r.id)) {
+                        if ("note".equals(it.kind) && it.body != null && !it.body.isEmpty()) {
+                            String b = it.body.length() > 1200 ? it.body.substring(0, 1200) + "…" : it.body;
+                            guideCtx.append(b).append("\n");
+                            break;
+                        }
+                    }
+                    java.util.List<String[]> msgs = AgentDb.get(HomeActivity.this).messagesFor(chatKey);
+                    int histStart = Math.max(0, msgs.size() - 16);
+                    StringBuilder histBuf = new StringBuilder();
+                    for (int i = histStart; i < msgs.size(); i++) {
+                        String[] mm = msgs.get(i);
+                        histBuf.append("user".equals(mm[0]) ? "我：" : "管家：").append(mm[1]).append("\n");
+                    }
+                    String user = "当前待办：" + r.text
                             + "\n\n子任务：\n" + taskStructureOf(r.id)
+                            + (guideCtx.length() == 0 ? "" : "\n\n已有导读摘要：\n" + guideCtx)
                             + (prof.isEmpty() ? "" : "\n\n用户档案：\n" + prof)
-                            + (brief.isEmpty() ? "" : "\n\nMac 侧上下文简报（来自项目文档与历史会话）：\n" + brief)
-                            + "\n\n用户说：\n" + text;
+                            + (brief.isEmpty() ? "" : "\n\nMac 侧上下文简报：\n" + brief)
+                            + "\n\n最近对话历史（含我刚发的那句）：\n" + histBuf;
                     try {
                         String out = LlmClient.chat(LlmConfig.baseUrl(HomeActivity.this),
                                 LlmConfig.apiKey(HomeActivity.this), LlmConfig.model(HomeActivity.this),
