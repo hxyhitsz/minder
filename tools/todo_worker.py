@@ -109,11 +109,14 @@ def fetch_webpage(url):
 
 def llm_summarize(task_text, material, api_key, base_url, model):
     prompt = (
-        "你是用户的私人学习管家（Minder）。用户刚建了一条待办，需要你提前准备学习材料。\n"
+        "你是用户的私人学习管家（Minder）。用户建了一条待办，需要你把资料浓缩成手机看板上可直接精读的导读（用户不会在手机上通读整篇 PDF）。\n"
         f"待办内容：{task_text}\n"
         f"已抓取材料：{json.dumps(material, ensure_ascii=False)}\n\n"
         "请输出严格 JSON（不要 Markdown 代码块），字段如下：\n"
-        '{"summary": "结构化导读（核心问题、方法要点、关键结论、3个精读思考题，控制在400字内）", '
+        '{"summary": "按以下三段组织（可用 $...$ 或 $$...$$ 写 LaTeX 公式）：\\n'
+        '### 1. 核心抽象与作者 Insight\\n（旧范式卡在哪、作者看穿了什么、关键设计取舍）\\n\\n'
+        '### 2. 关键公式与结构要点\\n（写出核心公式并逐符号解释，概括关键架构/实验结论）\\n\\n'
+        '### 3. 精读追问\\n（3个直击本质的思考题）", '
         '"subtasks": ["子任务1", "子任务2", "子任务3"]}'
     )
     body = json.dumps({

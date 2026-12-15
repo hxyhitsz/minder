@@ -47,6 +47,12 @@ public final class TodoBoard {
     public static View build(Activity c, AgentDb.TodoRow r, String parentLabel,
                              List<AgentDb.TodoItem> items,
                              int done, int total, final Tap tap) {
+        return build(c, r, parentLabel, items, done, total, false, tap);
+    }
+
+    public static View build(Activity c, AgentDb.TodoRow r, String parentLabel,
+                             List<AgentDb.TodoItem> items,
+                             int done, int total, boolean preparing, final Tap tap) {
         LinearLayout card = Ui.col(c);
         card.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -148,14 +154,28 @@ public final class TodoBoard {
             list.addView(more);
         }
 
-        // 添加材料
+        // 添加材料 & 电脑端准备状态
+        AgentDb.TodoItem preparedNote = null;
+        for (AgentDb.TodoItem it : items) {
+            if ("note".equals(it.kind) && "电脑端导读".equals(it.title)) {
+                preparedNote = it;
+                break;
+            }
+        }
         LinearLayout chips = Ui.row(c);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         chips.setPadding(0, Ui.dp(c, 10), 0, 0);
         chips.addView(chip(c, "＋ 链接", Ui.ACCENT, v -> tap.onAddLink(r.id)));
         chips.addView(chip(c, "＋ 想法", Ui.SYN_STR, v -> tap.onAddNote(r.id)));
         chips.addView(chip(c, "＋ 文件", Ui.AMBER, v -> tap.onAddFile(r.id)));
-        chips.addView(chip(c, "✦ 准备", Ui.ACCENT, v -> tap.onPrepareRemote(r)));
+        if (preparedNote != null) {
+            final AgentDb.TodoItem pn = preparedNote;
+            chips.addView(chip(c, "✓ 已准备", Ui.SYN_STR, v -> tap.onOpenItem(pn)));
+        } else if (preparing) {
+            chips.addView(chip(c, "⏳ 准备中", Ui.AMBER, v -> Notify.show(c, "正在准备中，请稍候")));
+        } else {
+            chips.addView(chip(c, "✦ 准备", Ui.ACCENT, v -> tap.onPrepareRemote(r)));
+        }
         card.addView(chips, Ui.matchWrap());
         return card;
     }

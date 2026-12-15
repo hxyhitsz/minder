@@ -196,11 +196,12 @@ public class AgentDb extends SQLiteOpenHelper {
                 + "ORDER BY (p.due IS NULL), p.due, p._id, t._id LIMIT " + limit);
     }
 
-    /** 已提升成看板的 To Do，最近提升的在前。 */
+    /** 已提升成看板（或独立新建的未完成主待办），最近创建的在前。 */
     public List<TodoRow> boardTodos(int limit) {
         return todoRows("SELECT _id,text,due,project,parent_id,done_at,status,board,problem_id FROM todos "
-                + "WHERE (deleted IS NULL OR deleted=0) AND board=1 "
-                + "ORDER BY board_at DESC LIMIT " + limit);
+                + "WHERE (deleted IS NULL OR deleted=0) AND status='open' "
+                + "AND (board=1 OR (parent_id IS NULL AND text NOT IN ('生活类待办','工作类待办','健康类待办','面试类待办'))) "
+                + "ORDER BY board_at DESC, created DESC LIMIT " + limit);
     }
 
     /** 按 id 取一条待办（看板要显示它挂在哪个主任务下）。 */
@@ -1552,6 +1553,10 @@ public class AgentDb extends SQLiteOpenHelper {
             long now = System.currentTimeMillis();
             v.put("created", now);
             v.put("updated", now);
+            if (parentId <= 0 && "收件箱".equals(project)) {
+                v.put("board", 1);
+                v.put("board_at", now);
+            }
             v.put("uid", java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12));
             return getWritableDatabase().insert("todos", null, v);
         } catch (Exception e) {

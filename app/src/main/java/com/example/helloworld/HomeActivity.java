@@ -1048,14 +1048,30 @@ public class HomeActivity extends Activity {
         }
     }
 
-    /** 把已提升的 To Do 一块块接上，总数不超过 max 块。 */
+    /** 把已提升/新建的 To Do 与开放子任务接上看板栈，总数不超过 max 块。 */
     private void addTodoBoards(BoardStack stack, int max) {
         AgentDb db = AgentDb.get(this);
         java.util.Set<String> gone = dismissedToday();
+        java.util.List<AgentDb.TodoRow> rows = new java.util.ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (AgentDb.TodoRow r : db.boardTodos(max)) {
+            if (seen.add(r.id)) rows.add(r);
+        }
         for (AgentDb.TodoRow r : db.openSubtasks(max)) {
+            if (seen.add(r.id)) rows.add(r);
+        }
+        for (AgentDb.TodoRow r : rows) {
             if (stack.count() >= max) break;
             if (gone.contains("t:" + r.id)) continue;
             java.util.List<AgentDb.TodoItem> items = db.todoItems(r.id);
+            boolean hasPrepared = false;
+            for (AgentDb.TodoItem it : items) {
+                if ("note".equals(it.kind) && "电脑端导读".equals(it.title)) {
+                    hasPrepared = true;
+                    break;
+                }
+            }
+            if (hasPrepared) setTodoPreparing(r.id, false);
             java.util.List<AgentDb.TodoRow> kids = db.childrenOf(r.id);
             int done = 0;
             for (AgentDb.TodoRow k : kids) if ("done".equals(k.status)) done++;
@@ -1065,7 +1081,23 @@ public class HomeActivity extends Activity {
                 if (p != null) parentLabel = p.text;
             }
             stack.addBoard(TodoBoard.build(this, r, parentLabel, items, done, kids.size(),
-                    todoBoardTap), r, true);
+                    isTodoPreparing(r.id), todoBoardTap), r, true);
+        }
+    }
+
+    private boolean isTodoPreparing(long todoId) {
+        java.util.Set<String> s = getSharedPreferences("audio_agent_options", MODE_PRIVATE)
+                .getStringSet("preparing_todos", null);
+        return s != null && s.contains(String.valueOf(todoId));
+    }
+
+    private void setTodoPreparing(long todoId, boolean on) {
+        android.content.SharedPreferences sp = getSharedPreferences("audio_agent_options", MODE_PRIVATE);
+        java.util.Set<String> cur = sp.getStringSet("preparing_todos", null);
+        java.util.Set<String> next = cur == null ? new java.util.HashSet<>() : new java.util.HashSet<>(cur);
+        String key = String.valueOf(todoId);
+        if (on ? next.add(key) : next.remove(key)) {
+            sp.edit().putStringSet("preparing_todos", next).apply();
         }
     }
 
@@ -1133,6 +1165,8 @@ public class HomeActivity extends Activity {
                 Notify.show(HomeActivity.this, "先在设置里配置中转站地址和 Token");
                 return;
             }
+            setTodoPreparing(row.id, true);
+            rebuildDynamicStack();
             Notify.show(HomeActivity.this, "已派给电脑端准备材料…");
             new Thread(() -> {
                 try {
@@ -1155,7 +1189,11 @@ public class HomeActivity extends Activity {
                     runOnUiThread(() -> Notify.show(HomeActivity.this,
                             "已派给电脑端 #" + taskId + "，整理完会自动同步到看板"));
                 } catch (Exception e) {
-                    runOnUiThread(() -> Notify.show(HomeActivity.this, "派活失败：" + e.getMessage()));
+                    runOnUiThread(() -> {
+                        setTodoPreparing(row.id, false);
+                        rebuildDynamicStack();
+                        Notify.show(HomeActivity.this, "派活失败：" + e.getMessage());
+                    });
                 }
             }, "todo-prepare").start();
         }
@@ -1177,7 +1215,27 @@ public class HomeActivity extends Activity {
 
     private void openTodoItem(AgentDb.TodoItem item) {
         if ("note".equals(item.kind)) {
-            Notify.show(this, item.body);
+            ScrollView sv = new ScrollView(this);
+            sv.setBackgroundColor(Ui.BG);
+            TextView tv = new TextView(this);
+            tv.setTextColor(Ui.BODY);
+            tv.setTextSize(14f);
+            tv.setLineSpacing(0, 1.35f);
+            tv.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
+            tv.setTextIsSelectable(true);
+            tv.setText(RichText.of(item.body == null ? "" : item.body, Ui.BODY, this::openMathSheet));
+            tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            sv.addView(tv);
+            String title = (item.title == null || item.title.isEmpty()) ? "材料笔记" : item.title;
+            new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(title)
+                    .setView(sv)
+                    .setPositiveButton("追问", (d, w) -> {
+                        AgentDb.TodoRow row = AgentDb.get(this).todoById(item.todoId);
+                        if (row != null) taskDetail(row);
+                    })
+                    .setNegativeButton("关闭", null)
+                    .show();
             return;
         }
         String target = "link".equals(item.kind) ? item.url : item.path;
